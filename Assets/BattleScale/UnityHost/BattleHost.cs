@@ -15,13 +15,14 @@ namespace BattleScale.UnityHost
         private const int SquadsPerTeam = 5;
         private const int Columns = 10;
         private const float PickRadius = 5f;
-        private const int HudHeight = 82;
+        private const int HudHeight = 104;
         private const int BatchSize = 128;
 
         [SerializeField] private Mesh unitMesh;
         [SerializeField] private Material[] teamMaterials;
         [SerializeField] private Material groundMaterial;
         [SerializeField] private Material neighborhoodMaterial;
+        [SerializeField] private Material wallMaterial;
 
         private readonly NeighborhoodOverlay neighborhood = new NeighborhoodOverlay();
         private readonly Matrix4x4[][] batches =
@@ -33,6 +34,7 @@ namespace BattleScale.UnityHost
         private readonly Plane ground = new Plane(Vector3.up, Vector3.zero);
         private Camera viewCamera;
         private IBattleSimulation simulation;
+        private BattlefieldMap map;
         private float elapsed;
 
         internal bool Paused { get; private set; }
@@ -57,7 +59,10 @@ namespace BattleScale.UnityHost
             SelectedSquad = -1;
             Paused = false;
             InspectingNeighbors = false;
-            simulation = new BattleSimulation(squads);
+            map = new BattlefieldMap(new float2(-55, -38), new float2(55, 38),
+                new BattlefieldWall(new float2(-2, -38), new float2(2, 2)),
+                new BattlefieldWall(new float2(-2, 5), new float2(2, 38)));
+            simulation = new BattleSimulation(squads, map);
         }
 
         private void OnDisable()
@@ -95,8 +100,15 @@ namespace BattleScale.UnityHost
 
             var frame = Frame;
             float alpha = Paused ? 1 : elapsed / BattleSimulation.TickSeconds;
-            Graphics.RenderMesh(new RenderParams(groundMaterial), unitMesh, 0,
-                Matrix4x4.TRS(new Vector3(0, -0.5f, 0), Quaternion.identity, new Vector3(110, 1, 76)));
+            DrawBox(groundMaterial, (map.Min + map.Max) * 0.5f, map.Max - map.Min, -0.5f, 1f);
+            foreach (var wall in map.Walls)
+                DrawBox(wallMaterial, (wall.Min + wall.Max) * 0.5f, wall.Max - wall.Min, 0.6f, 1.2f);
+
+            if (SelectedSquad >= 0 && neighborhoodMaterial != null)
+            {
+                foreach (float2 waypoint in frame.GetSquadRoute(SelectedSquad))
+                    DrawBox(neighborhoodMaterial, waypoint, new float2(0.75f), 0.05f, 0.1f);
+            }
 
             for (int row = 0; row < frame.Positions.Length; row++)
             {
@@ -123,6 +135,12 @@ namespace BattleScale.UnityHost
             var parameters = new RenderParams(teamMaterials[team]);
             Graphics.RenderMeshInstanced(parameters, unitMesh, 0, batches[team], batchCounts[team]);
             batchCounts[team] = 0;
+        }
+
+        private void DrawBox(Material material, float2 center, float2 size, float altitude, float height)
+        {
+            Graphics.RenderMesh(new RenderParams(material), unitMesh, 0, Matrix4x4.TRS(
+                new Vector3(center.x, altitude, center.y), Quaternion.identity, new Vector3(size.x, height, size.y)));
         }
 
         private void ReadPointer()
@@ -154,7 +172,7 @@ namespace BattleScale.UnityHost
                     SelectSquad(point);
             }
             if (move && SelectedSquad >= 0)
-                simulation.TryQueueMove(SelectedSquad, math.clamp(point, new float2(-50, -33), new float2(50, 33)));
+                simulation.TryQueueMove(SelectedSquad, point);
         }
 
         private void SelectSquad(float2 point)
@@ -162,6 +180,19 @@ namespace BattleScale.UnityHost
             var frame = Frame;
             SelectedSquad = -1;
             float nearest = float.MaxValue;
+            var query = frame.QueryRadius(point, 1.15f);
+            while (query.MoveNext())
+            {
+                float distance = math.distancesq(frame.Positions[query.Current], point);
+                if (distance < nearest)
+                {
+                    SelectedSquad = frame.GetUnitSquad(query.Current);
+                    nearest = distance;
+                }
+            }
+            if (SelectedSquad >= 0)
+                return;
+
             for (int index = 0; index < frame.SquadCount; index++)
             {
                 float2 delta = math.abs(point - frame.GetSquad(index).Center);
@@ -218,6 +249,16 @@ namespace BattleScale.UnityHost
                 return;
 
             var squad = frame.GetSquad(SelectedSquad);
+            string order = squad.MoveOrder switch
+            {
+                MoveOrderStatus.DestinationBlocked => "Destination blocked · choose room for the full squad",
+                MoveOrderStatus.NoRoute => "No route · previous order kept",
+                MoveOrderStatus.PassageInProgress => frame.GetSquadRoute(SelectedSquad).IsEmpty
+                    ? "Squad reformed · issue a new order"
+                    : "Squad in passage · retry after it reforms",
+                _ => frame.GetSquadRoute(SelectedSquad).IsEmpty ? "" : "Single file · shared route"
+            };
+            GUI.Label(new Rect(14, 77, 620, 23), order);
             DrawMarker(squad.Center, (SelectedSquad + 1).ToString());
             if (!squad.Center.Equals(squad.Destination))
                 DrawMarker(squad.Destination, "+");

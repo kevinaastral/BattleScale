@@ -33,11 +33,13 @@ namespace BattleScale.Simulation
     {
         public readonly int Squad;
         public readonly float2 Offset;
+        public readonly int Member;
 
-        public FormationSlot(int squad, float2 offset)
+        public FormationSlot(int squad, float2 offset, int member = 0)
         {
             Squad = squad;
             Offset = offset;
+            Member = member;
         }
     }
 }

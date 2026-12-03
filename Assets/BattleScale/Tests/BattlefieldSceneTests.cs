@@ -23,6 +23,7 @@ namespace BattleScale.Tests
             var neighborhood = setup.FindProperty("neighborhoodMaterial").objectReferenceValue as Material;
             Assert.That(neighborhood, Is.Not.Null);
             Assert.That(neighborhood.enableInstancing, Is.True);
+            Assert.That(setup.FindProperty("wallMaterial").objectReferenceValue, Is.InstanceOf<Material>());
             var materials = setup.FindProperty("teamMaterials");
             Assert.That(materials.arraySize, Is.EqualTo(2));
             for (int team = 0; team < materials.arraySize; team++)
@@ -70,8 +71,19 @@ namespace BattleScale.Tests
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Period));
                 yield return null;
                 Assert.That(host.Frame.Tick, Is.EqualTo(tick + 1));
-                Assert.That(host.Frame.GetSquad(2).Center.x, Is.GreaterThan(center.x));
+                Assert.That(host.Frame.GetSquad(2).MoveOrder, Is.EqualTo(BattleScale.Simulation.MoveOrderStatus.DestinationBlocked));
                 Assert.That(host.Paused, Is.True);
+
+                Vector2 across = camera.WorldToScreenPoint(new Vector3(18, 0, 0));
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = across });
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = across }.WithButton(MouseButton.Right));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Period));
+                yield return null;
+                Assert.That(host.Frame.GetSquad(2).MoveOrder, Is.EqualTo(BattleScale.Simulation.MoveOrderStatus.Accepted));
+                Assert.That(host.Frame.PathSearches, Is.EqualTo(1));
+                Assert.That(host.Frame.GetSquadRoute(2).Length, Is.GreaterThan(2));
 
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.N));
                 yield return null;
@@ -82,7 +94,7 @@ namespace BattleScale.Tests
                 yield return null;
                 Assert.That(host.Frame.InspectedUnitRow, Is.Zero);
                 Assert.That(host.SelectedSquad, Is.EqualTo(2));
-                Assert.That(host.Frame.Tick, Is.EqualTo(tick + 1));
+                Assert.That(host.Frame.Tick, Is.EqualTo(tick + 2));
             }
             finally
             {

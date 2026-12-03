@@ -449,3 +449,4 @@ MonoBehaviour:
   - {fileID: 2100000, guid: dd387b8f134a49cca58d889395928457, type: 2}
   groundMaterial: {fileID: 2100000, guid: d17a152807524903bdbb213984886067, type: 2}
   neighborhoodMaterial: {fileID: 2100000, guid: 1d26ca265043467094e38291cf9cd8b4, type: 2}
+  wallMaterial: {fileID: 2100000, guid: c2e4c80e46c74e009c5de8f718f53496, type: 2}

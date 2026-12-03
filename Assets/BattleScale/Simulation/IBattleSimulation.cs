@@ -4,6 +4,15 @@ using Unity.Mathematics;
 
 namespace BattleScale.Simulation
 {
+    public enum MoveOrderStatus
+    {
+        None,
+        Accepted,
+        DestinationBlocked,
+        NoRoute,
+        PassageInProgress
+    }
+
     public interface IBattleSimulation : IDisposable
     {
         bool TryQueueMove(int squad, float2 destination);
@@ -18,12 +27,14 @@ namespace BattleScale.Simulation
         public readonly int Team;
         public readonly float2 Center;
         public readonly float2 Destination;
+        public readonly MoveOrderStatus MoveOrder;
 
-        internal SquadFrame(int team, float2 center, float2 destination)
+        internal SquadFrame(int team, float2 center, float2 destination, MoveOrderStatus moveOrder = MoveOrderStatus.None)
         {
             Team = team;
             Center = center;
             Destination = destination;
+            MoveOrder = moveOrder;
         }
     }
 
@@ -35,8 +46,10 @@ namespace BattleScale.Simulation
         private readonly NativeArray<FormationSlot>.ReadOnly formations;
         private readonly SquadFrame[] squads;
         private readonly UnitSpatialGrid grid;
+        private readonly SquadPassage[] passages;
 
-        internal BattleFrame(long tick, UnitStore units, SquadFrame[] squads, UnitSpatialGrid grid, int inspectedUnitRow)
+        internal BattleFrame(long tick, UnitStore units, SquadFrame[] squads, UnitSpatialGrid grid, int inspectedUnitRow,
+            SquadPassage[] passages, int pathSearches)
         {
             Tick = tick;
             Positions = units.Positions;
@@ -44,6 +57,8 @@ namespace BattleScale.Simulation
             formations = units.Formations;
             this.squads = squads;
             this.grid = grid;
+            this.passages = passages;
+            PathSearches = pathSearches;
             InspectedUnitRow = inspectedUnitRow;
             GridBuildMilliseconds = grid.BuildMilliseconds;
         }
@@ -51,7 +66,10 @@ namespace BattleScale.Simulation
         public int SquadCount => squads.Length;
         public int InspectedUnitRow { get; }
         public double GridBuildMilliseconds { get; }
+        public int PathSearches { get; }
         public SquadFrame GetSquad(int index) => squads[index];
+        public ReadOnlySpan<float2> GetSquadRoute(int index) =>
+            passages[index] == null ? ReadOnlySpan<float2>.Empty : passages[index].Points;
         public int GetUnitSquad(int row) => formations[row].Squad;
         public RadiusQuery QueryRadius(float2 center, float radius) => grid.QueryRadius(center, radius);
     }

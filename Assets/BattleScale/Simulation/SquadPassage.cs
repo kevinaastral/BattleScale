@@ -95,17 +95,30 @@ namespace BattleScale.Simulation
             return PointAt(math.min(end, Forward(march, distance)));
         }
 
-        public void Advance(float maxTravel, bool formationReady, bool flexible)
+        public bool IntersectsRemainingCorridor(float2 min, float2 max)
+        {
+            float2 start = Center;
+            for (int index = march < Length ? SegmentEnd(march) : points.Length; index < points.Length; index++)
+            {
+                float2 end = points[index];
+                if (BattlefieldMap.IntersectsBox(start, end - start, min, max))
+                    return true;
+                start = end;
+            }
+            return math.all(start >= min & start <= max);
+        }
+
+        public void Advance(float maxTravel, bool formationReady, bool flexible, bool canEnter = true)
         {
             if (!formationReady && (!flexible || IsAtMarchLimit))
                 return;
 
             if (phase == Phase.Approach)
             {
-                if (march == approachEnd)
-                    phase = Phase.Passage;
-                else
+                if (march < approachEnd)
                     march = math.min(approachEnd, Forward(march, maxTravel));
+                else if (canEnter)
+                    phase = Phase.Passage;
             }
             else if (phase == Phase.Departure)
             {

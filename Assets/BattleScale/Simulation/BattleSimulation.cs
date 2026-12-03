@@ -294,8 +294,13 @@ namespace BattleScale.Simulation
             {
                 var squad = squads[index];
                 var passage = passages[index];
-                bool waiting = passage?.RequiresPassage == true && passageOwner != index;
-                if (!waiting && (passage == null || passage.IsInFormation))
+                bool queued = passage?.RequiresPassage == true && passageOwner != index;
+                if (queued)
+                {
+                    if (CanApproachPassage(index, passage))
+                        passage.Advance(MaxTravel, formationReady[index], false, canEnter: false);
+                }
+                else if (passage == null || passage.IsInFormation)
                 {
                     if (!flexibleTravel[index])
                         flexibleTravel[index] = passage?.IsDeparting == true || MarchCorridorIsObstructed(index, squad, passage);
@@ -312,8 +317,10 @@ namespace BattleScale.Simulation
                 }
 
                 FormationMotion motion;
-                if (waiting)
-                    motion = FormationMotion.WaitingForPassage;
+                if (queued)
+                    motion = center.Equals(squad.Center) && formationReady[index]
+                        ? FormationMotion.WaitingForPassage
+                        : FormationMotion.Marching;
                 else if (passage?.IsInFormation == false)
                     motion = FormationMotion.SingleFile;
                 else if (center.Equals(squad.Destination) && squad.Center.Equals(squad.Destination) && formationReady[index])
@@ -329,6 +336,34 @@ namespace BattleScale.Simulation
 
                 squads[index] = new SquadFrame(squad.Team, center, squad.Destination, squad.MoveOrder, motion);
             }
+        }
+
+        private bool CanApproachPassage(int index, SquadPassage route)
+        {
+            if (passageOwner < 0 || route.IsAtMarchLimit)
+                return false;
+
+            const float clearance = 2 * BattlefieldMap.UnitRadius + 0.25f;
+            float2 start = route.Center;
+            float2 next = route.LookAhead(MaxTravel);
+            float2 extent = definitions[index].HalfExtents + clearance;
+            float2 min = math.min(start, next) - extent;
+            float2 max = math.max(start, next) + extent;
+            float2 ownerExtent = definitions[passageOwner].HalfExtents;
+            if (passages[passageOwner].IntersectsRemainingCorridor(min - ownerExtent, max + ownerExtent))
+                return false;
+
+            for (int other = 0; other < squads.Length; other++)
+            {
+                if (other == index || other == passageOwner)
+                    continue;
+
+                float2 center = squads[other].Center;
+                float2 bounds = definitions[other].HalfExtents;
+                if (math.all(center >= min - bounds & center <= max + bounds))
+                    return false;
+            }
+            return true;
         }
 
         private bool MarchCorridorIsObstructed(int index, SquadFrame squad, SquadPassage passage)

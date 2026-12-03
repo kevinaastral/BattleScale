@@ -134,10 +134,7 @@ namespace BattleScale.Tests
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Period));
                 yield return null;
                 Assert.That(host.Frame.Tick, Is.EqualTo(1));
-                Assert.That(host.Frame.GetSquad(2).MoveOrder, Is.EqualTo(MoveOrderStatus.Accepted));
-                Assert.That(host.Frame.GetSquad(7).MoveOrder, Is.EqualTo(MoveOrderStatus.Accepted));
-                Assert.That(host.Frame.IsWaitingForPassage(7), Is.True);
-                AssertGateDemoCompletes(host);
+                AssertGateDemoApproachesAndCompletes(host);
             }
             finally
             {
@@ -149,11 +146,24 @@ namespace BattleScale.Tests
             yield return new ExitPlayMode();
         }
 
-        private static void AssertGateDemoCompletes(BattleHost host)
+        private static void AssertGateDemoApproachesAndCompletes(BattleHost host)
         {
             const int west = 2;
             const int east = 7;
+            var first = host.Frame;
+            Assert.That(first.GetSquad(west).MoveOrder, Is.EqualTo(MoveOrderStatus.Accepted));
+            Assert.That(first.GetSquad(east).MoveOrder, Is.EqualTo(MoveOrderStatus.Accepted));
+            for (int row = 0; row < first.Positions.Length; row++)
+            {
+                int squad = first.GetUnitSquad(row);
+                float horizontalMove = first.Positions[row].x - first.PreviousPositions[row].x;
+                if (squad == west)
+                    Assert.That(horizontalMove, Is.Positive, $"West unit {row} should approach immediately.");
+                if (squad == east)
+                    Assert.That(horizontalMove, Is.Negative, $"East unit {row} should approach before admission.");
+            }
             long westEntry = 0, eastEntry = 0, westArrival = 0, eastArrival = 0;
+            float eastWaitX = 31f;
             while (host.Frame.Tick < 2200)
             {
                 host.StepWhilePaused();
@@ -165,6 +175,8 @@ namespace BattleScale.Tests
                     westEntry = frame.Tick;
                 if (eastEntry == 0 && eastPassing)
                     eastEntry = frame.Tick;
+                if (westArrival == 0 && frame.GetSquad(east).FormationMotion == FormationMotion.WaitingForPassage)
+                    eastWaitX = frame.GetSquad(east).Center.x;
                 if (westArrival == 0 && frame.GetSquad(west).FormationMotion == FormationMotion.Holding)
                     westArrival = frame.Tick;
                 if (eastArrival == 0 && frame.GetSquad(east).FormationMotion == FormationMotion.Holding)
@@ -174,7 +186,8 @@ namespace BattleScale.Tests
             }
 
             TestContext.WriteLine($"West entered at {westEntry} and reformed at {westArrival}. " +
-                $"East entered at {eastEntry} and reformed at {eastArrival}.");
+                $"East waited at x={eastWaitX} before entering at {eastEntry} and reforming at {eastArrival}.");
+            Assert.That(eastWaitX, Is.LessThan(28f), "The east squad should move to a waiting point before admission.");
             Assert.That(westEntry, Is.GreaterThan(0));
             Assert.That(westArrival, Is.GreaterThan(westEntry));
             Assert.That(eastEntry, Is.GreaterThan(westArrival));

@@ -1,4 +1,5 @@
 using System.Collections;
+using BattleScale.Simulation;
 using BattleScale.UnityHost;
 using NUnit.Framework;
 using UnityEditor;
@@ -61,7 +62,7 @@ namespace BattleScale.Tests
                 Vector2 origin = camera.WorldToScreenPoint(new Vector3(center.x, 0, center.y));
                 InputSystem.QueueStateEvent(mouse, new MouseState { position = origin }.WithButton(MouseButton.Left));
                 yield return null;
-                Assert.That(host.SelectedSquad, Is.EqualTo(2));
+                Assert.That(host.SelectedSquads, Is.EqualTo(new[] { 2 }));
                 Vector2 target = camera.WorldToScreenPoint(Vector3.zero);
                 InputSystem.QueueStateEvent(mouse, new MouseState { position = target }.WithButton(MouseButton.Right));
                 yield return null;
@@ -71,7 +72,7 @@ namespace BattleScale.Tests
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Period));
                 yield return null;
                 Assert.That(host.Frame.Tick, Is.EqualTo(tick + 1));
-                Assert.That(host.Frame.GetSquad(2).MoveOrder, Is.EqualTo(BattleScale.Simulation.MoveOrderStatus.DestinationBlocked));
+                Assert.That(host.Frame.GetSquad(2).MoveOrder, Is.EqualTo(MoveOrderStatus.DestinationBlocked));
                 Assert.That(host.Paused, Is.True);
 
                 Vector2 across = camera.WorldToScreenPoint(new Vector3(18, 0, 0));
@@ -81,7 +82,7 @@ namespace BattleScale.Tests
                 InputSystem.QueueStateEvent(mouse, new MouseState { position = across }.WithButton(MouseButton.Right));
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Period));
                 yield return null;
-                Assert.That(host.Frame.GetSquad(2).MoveOrder, Is.EqualTo(BattleScale.Simulation.MoveOrderStatus.Accepted));
+                Assert.That(host.Frame.GetSquad(2).MoveOrder, Is.EqualTo(MoveOrderStatus.Accepted));
                 Assert.That(host.Frame.PathSearches, Is.EqualTo(1));
                 Assert.That(host.Frame.GetSquadRoute(2).Length, Is.GreaterThan(2));
 
@@ -93,8 +94,50 @@ namespace BattleScale.Tests
                 InputSystem.QueueStateEvent(mouse, new MouseState { position = unitScreen }.WithButton(MouseButton.Left));
                 yield return null;
                 Assert.That(host.Frame.InspectedUnitRow, Is.Zero);
-                Assert.That(host.SelectedSquad, Is.EqualTo(2));
+                Assert.That(host.SelectedSquads, Is.EqualTo(new[] { 2 }));
                 Assert.That(host.Frame.Tick, Is.EqualTo(tick + 2));
+
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                InputSystem.QueueStateEvent(mouse, new MouseState());
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.N));
+                Vector2 first = camera.WorldToScreenPoint(new Vector3(-31, 0, -26));
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = first }.WithButton(MouseButton.Left));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState());
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
+                Vector2 second = camera.WorldToScreenPoint(new Vector3(-31, 0, -13));
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = second }.WithButton(MouseButton.Left));
+                yield return null;
+                Assert.That(host.SelectedSquads, Is.EqualTo(new[] { 0, 1 }));
+
+                Vector2 pairTarget = camera.WorldToScreenPoint(new Vector3(-18, 0, -19.5f));
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = pairTarget }.WithButton(MouseButton.Right));
+                yield return null;
+                Assert.That(host.Frame.Tick, Is.EqualTo(tick + 2));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Period));
+                yield return null;
+                Assert.That(host.Frame.Tick, Is.EqualTo(tick + 3));
+                var firstMove = host.Frame.GetSquad(0);
+                var secondMove = host.Frame.GetSquad(1);
+                Assert.That(firstMove.MoveOrder, Is.EqualTo(MoveOrderStatus.Accepted));
+                Assert.That(secondMove.MoveOrder, Is.EqualTo(MoveOrderStatus.Accepted));
+                Assert.That(firstMove.Center.x, Is.GreaterThan(-31));
+                Assert.That(secondMove.Center.x, Is.GreaterThan(-31));
+                Assert.That(secondMove.Destination.y - firstMove.Destination.y, Is.EqualTo(11).Within(0.001));
+
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.G));
+                yield return null;
+                Assert.That(host.Frame.Tick, Is.Zero);
+                Assert.That(host.SelectedSquads, Is.EqualTo(new[] { 2, 7 }));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Period));
+                yield return null;
+                Assert.That(host.Frame.Tick, Is.EqualTo(1));
+                Assert.That(host.Frame.GetSquad(2).MoveOrder, Is.EqualTo(MoveOrderStatus.Accepted));
+                Assert.That(host.Frame.GetSquad(7).MoveOrder, Is.EqualTo(MoveOrderStatus.Accepted));
+                Assert.That(host.Frame.IsWaitingForPassage(7), Is.True);
+                AssertGateDemoCompletes(host);
             }
             finally
             {
@@ -104,6 +147,38 @@ namespace BattleScale.Tests
                 settings.backgroundBehavior = originalBackground;
             }
             yield return new ExitPlayMode();
+        }
+
+        private static void AssertGateDemoCompletes(BattleHost host)
+        {
+            const int west = 2;
+            const int east = 7;
+            long westEntry = 0, eastEntry = 0, westArrival = 0, eastArrival = 0;
+            while (host.Frame.Tick < 2200)
+            {
+                host.StepWhilePaused();
+                var frame = host.Frame;
+                bool westPassing = frame.IsPassingInSingleFile(west);
+                bool eastPassing = frame.IsPassingInSingleFile(east);
+                Assert.That(westPassing && eastPassing, Is.False);
+                if (westEntry == 0 && westPassing)
+                    westEntry = frame.Tick;
+                if (eastEntry == 0 && eastPassing)
+                    eastEntry = frame.Tick;
+                if (westArrival == 0 && frame.GetSquad(west).FormationMotion == FormationMotion.Holding)
+                    westArrival = frame.Tick;
+                if (eastArrival == 0 && frame.GetSquad(east).FormationMotion == FormationMotion.Holding)
+                    eastArrival = frame.Tick;
+                if (westArrival != 0 && eastArrival != 0)
+                    break;
+            }
+
+            TestContext.WriteLine($"West entered at {westEntry} and reformed at {westArrival}. " +
+                $"East entered at {eastEntry} and reformed at {eastArrival}.");
+            Assert.That(westEntry, Is.GreaterThan(0));
+            Assert.That(westArrival, Is.GreaterThan(westEntry));
+            Assert.That(eastEntry, Is.GreaterThan(westArrival));
+            Assert.That(eastArrival, Is.GreaterThan(eastEntry));
         }
     }
 }

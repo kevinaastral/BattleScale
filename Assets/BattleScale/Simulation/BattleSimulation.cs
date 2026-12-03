@@ -8,6 +8,7 @@ namespace BattleScale.Simulation
     {
         public const float TickSeconds = 1f / 20f;
         private const float TravelSpeed = 12f;
+        private const float MaxTravel = TravelSpeed * TickSeconds;
 
         private readonly UnitStore units;
         private readonly UnitSpatialGrid grid;
@@ -16,6 +17,9 @@ namespace BattleScale.Simulation
         private readonly SquadPassage[] passages;
         private readonly BattlefieldMap map;
         private readonly SquadPathfinder pathfinder;
+        private readonly UnitAvoidance avoidance;
+        private readonly float2[] targets;
+        private readonly bool[] formationReady;
         private readonly Queue<(int Squad, float2 Destination)> commands = new();
         private long tick;
         private bool disposed;
@@ -40,6 +44,10 @@ namespace BattleScale.Simulation
             squads = new SquadFrame[spawns.Length];
             definitions = spawns.ToArray();
             passages = new SquadPassage[spawns.Length];
+            formationReady = new bool[spawns.Length];
+            Array.Fill(formationReady, true);
+            avoidance = new UnitAvoidance(total, MaxTravel, map == null ? 0 : map.Walls.Length);
+            targets = new float2[total];
             this.map = map;
             if (map != null)
                 pathfinder = new SquadPathfinder(map);
@@ -64,6 +72,7 @@ namespace BattleScale.Simulation
                 }
 
                 grid.Rebuild(units.Positions);
+                avoidance.ValidateSpawn(units.Positions, grid);
             }
             catch
             {
@@ -165,20 +174,20 @@ namespace BattleScale.Simulation
             if (route == null)
                 return MoveOrderStatus.NoRoute;
 
-            passages[index] = new SquadPassage(route, spawn.MemberCount, spawn.Spacing);
+            passages[index] = new SquadPassage(route, spawn, map);
             return MoveOrderStatus.Accepted;
         }
 
         private void AdvanceSquads()
         {
-            float maxTravel = TravelSpeed * TickSeconds;
             for (int index = 0; index < squads.Length; index++)
             {
                 var squad = squads[index];
-                if (passages[index] != null)
-                    continue;
-
-                float2 center = SquadPassage.MoveTowards(squad.Center, squad.Destination, maxTravel);
+                var passage = passages[index];
+                passage?.Advance(MaxTravel, formationReady[index]);
+                float2 center = passage == null
+                    ? SquadPassage.MoveTowards(squad.Center, squad.Destination, MaxTravel)
+                    : passage.Center;
                 squads[index] = new SquadFrame(squad.Team, center, squad.Destination, squad.MoveOrder);
             }
         }
@@ -193,12 +202,21 @@ namespace BattleScale.Simulation
                 var squad = squads[slot.Squad];
                 var passage = passages[slot.Squad];
                 float2 current = positions[row];
-                float2 position = passage == null
-                    ? squad.Center + slot.Offset
-                    : passage.AdvanceMember(slot.Member, current, squad.Destination + slot.Offset, TravelSpeed * TickSeconds, map);
-                if (passage == null && map != null && !map.CanTraverse(current, position))
-                    position = current;
-                units.CommitMotion(row, position, (position - positions[row]) / TickSeconds);
+                targets[row] = passage?.Target(slot.Member, slot.Offset, MaxTravel) ?? squad.Center + slot.Offset;
+                float2 preferred = SquadPassage.MoveTowards(current, targets[row], MaxTravel);
+                avoidance.SetPreferred(row, current, preferred, passage == null || passage.IsInFormation, map);
+            }
+
+            avoidance.Solve(positions, units.Velocities, formations, grid, map);
+            Array.Fill(formationReady, true);
+            for (int row = 0; row < units.Count; row++)
+            {
+                var slot = formations[row];
+                float2 move = avoidance.GetDisplacement(row);
+                float2 position = positions[row] + move;
+                units.CommitMotion(row, position, move / TickSeconds);
+                passages[slot.Squad]?.CommitMember(slot.Member, position, targets[row]);
+                formationReady[slot.Squad] &= math.distancesq(position, targets[row]) <= 0.00000001f;
             }
         }
 
@@ -210,8 +228,16 @@ namespace BattleScale.Simulation
                 if (passage == null)
                     continue;
 
-                var squad = squads[index];
-                squads[index] = new SquadFrame(squad.Team, passage.Lead, squad.Destination, squad.MoveOrder);
+                if (passage.FinishTick())
+                {
+                    var formations = units.Formations;
+                    for (int row = 0; row < units.Count; row++)
+                    {
+                        var slot = formations[row];
+                        if (slot.Squad == index)
+                            units.SetFormationSlot(row, passage.ReformedSlot(slot));
+                    }
+                }
                 if (passage.IsComplete)
                     passages[index] = null;
             }

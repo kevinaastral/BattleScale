@@ -127,6 +127,8 @@ namespace BattleScale.Simulation
             velocities[row] = velocity;
         }
 
+        public void SetFormationSlot(int row, FormationSlot slot) => formations[row] = slot;
+
         private void ThrowIfDisposed()
         {
             if (!slots.IsCreated)

@@ -70,6 +70,7 @@ namespace BattleScale.Simulation
         public SquadFrame GetSquad(int index) => squads[index];
         public ReadOnlySpan<float2> GetSquadRoute(int index) =>
             passages[index] == null ? ReadOnlySpan<float2>.Empty : passages[index].Points;
+        public bool IsPassingInSingleFile(int index) => passages[index] != null && !passages[index].IsInFormation;
         public int GetUnitSquad(int row) => formations[row].Squad;
         public RadiusQuery QueryRadius(float2 center, float radius) => grid.QueryRadius(center, radius);
     }

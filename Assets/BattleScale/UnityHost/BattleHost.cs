@@ -256,7 +256,8 @@ namespace BattleScale.UnityHost
                 MoveOrderStatus.PassageInProgress => frame.GetSquadRoute(SelectedSquad).IsEmpty
                     ? "Squad reformed · issue a new order"
                     : "Squad in passage · retry after it reforms",
-                _ => frame.GetSquadRoute(SelectedSquad).IsEmpty ? "" : "Single file · shared route"
+                _ => frame.IsPassingInSingleFile(SelectedSquad) ? "Single file · shared route"
+                    : frame.GetSquadRoute(SelectedSquad).IsEmpty ? "" : "Formation march · shared route"
             };
             GUI.Label(new Rect(14, 77, 620, 23), order);
             DrawMarker(squad.Center, (SelectedSquad + 1).ToString());

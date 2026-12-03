@@ -20,6 +20,9 @@ namespace BattleScale.Tests
             Assert.That(sceneHost, Is.Not.Null);
             var setup = new SerializedObject(sceneHost);
             Assert.That(setup.FindProperty("unitMesh").objectReferenceValue, Is.InstanceOf<Mesh>());
+            var neighborhood = setup.FindProperty("neighborhoodMaterial").objectReferenceValue as Material;
+            Assert.That(neighborhood, Is.Not.Null);
+            Assert.That(neighborhood.enableInstancing, Is.True);
             var materials = setup.FindProperty("teamMaterials");
             Assert.That(materials.arraySize, Is.EqualTo(2));
             for (int team = 0; team < materials.arraySize; team++)
@@ -69,6 +72,17 @@ namespace BattleScale.Tests
                 Assert.That(host.Frame.Tick, Is.EqualTo(tick + 1));
                 Assert.That(host.Frame.GetSquad(2).Center.x, Is.GreaterThan(center.x));
                 Assert.That(host.Paused, Is.True);
+
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.N));
+                yield return null;
+                Assert.That(host.InspectingNeighbors, Is.True);
+                var unitPosition = host.Frame.Positions[0];
+                Vector2 unitScreen = camera.WorldToScreenPoint(new Vector3(unitPosition.x, 0, unitPosition.y));
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = unitScreen }.WithButton(MouseButton.Left));
+                yield return null;
+                Assert.That(host.Frame.InspectedUnitRow, Is.Zero);
+                Assert.That(host.SelectedSquad, Is.EqualTo(2));
+                Assert.That(host.Frame.Tick, Is.EqualTo(tick + 1));
             }
             finally
             {

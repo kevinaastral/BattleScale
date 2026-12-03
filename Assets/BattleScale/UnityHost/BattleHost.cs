@@ -21,7 +21,9 @@ namespace BattleScale.UnityHost
         [SerializeField] private Mesh unitMesh;
         [SerializeField] private Material[] teamMaterials;
         [SerializeField] private Material groundMaterial;
+        [SerializeField] private Material neighborhoodMaterial;
 
+        private readonly NeighborhoodOverlay neighborhood = new NeighborhoodOverlay();
         private readonly Matrix4x4[][] batches =
         {
             new Matrix4x4[BatchSize],
@@ -34,6 +36,7 @@ namespace BattleScale.UnityHost
         private float elapsed;
 
         internal bool Paused { get; private set; }
+        internal bool InspectingNeighbors { get; private set; }
         internal int SelectedSquad { get; private set; } = -1;
         internal BattleFrame Frame => simulation.ReadFrame();
 
@@ -53,6 +56,7 @@ namespace BattleScale.UnityHost
             elapsed = 0;
             SelectedSquad = -1;
             Paused = false;
+            InspectingNeighbors = false;
             simulation = new BattleSimulation(squads);
         }
 
@@ -64,8 +68,10 @@ namespace BattleScale.UnityHost
 
         private void Update()
         {
-            ReadPointer();
             var keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.nKey.wasPressedThisFrame)
+                InspectingNeighbors = !InspectingNeighbors;
+            ReadPointer();
             if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame)
                 TogglePause();
             if (keyboard != null && keyboard.periodKey.wasPressedThisFrame)
@@ -105,6 +111,8 @@ namespace BattleScale.UnityHost
 
             for (int team = 0; team < TeamCount; team++)
                 DrawBatch(team);
+            if (InspectingNeighbors && neighborhoodMaterial != null)
+                neighborhood.Draw(frame, unitMesh, neighborhoodMaterial);
         }
 
         private void DrawBatch(int team)
@@ -139,7 +147,12 @@ namespace BattleScale.UnityHost
             Vector3 hit = ray.GetPoint(distance);
             float2 point = new float2(hit.x, hit.z);
             if (select)
-                SelectSquad(point);
+            {
+                if (InspectingNeighbors)
+                    simulation.InspectUnit(point, 1.1f);
+                else
+                    SelectSquad(point);
+            }
             if (move && SelectedSquad >= 0)
                 simulation.TryQueueMove(SelectedSquad, math.clamp(point, new float2(-50, -33), new float2(50, 33)));
         }
@@ -178,7 +191,10 @@ namespace BattleScale.UnityHost
             var frame = Frame;
             GUI.Box(new Rect(0, 0, Screen.width, HudHeight), GUIContent.none);
             GUI.Label(new Rect(14, 7, 620, 23), $"BattleScale  |  {frame.Positions.Length:N0} units  |  Tick {frame.Tick}");
-            GUI.Label(new Rect(14, 55, 620, 23), "Left click squad   ·   Right click destination   ·   Space pause   ·   . step");
+            string help = InspectingNeighbors
+                ? "Left click unit   ·   N resume squad selection"
+                : "Left click squad   ·   Right click destination   ·   Space pause   ·   . step";
+            GUI.Label(new Rect(14, 55, 620, 23), help);
             if (GUI.Button(new Rect(14, 31, 92, 22), Paused ? "Resume" : "Pause"))
                 TogglePause();
             bool guiEnabled = GUI.enabled;
@@ -189,6 +205,15 @@ namespace BattleScale.UnityHost
 
             string selection = SelectedSquad < 0 ? "Select a squad" : $"Squad {SelectedSquad + 1} selected";
             GUI.Label(new Rect(193, 31, 300, 22), selection);
+            if (GUI.Button(new Rect(325, 31, 108, 22), InspectingNeighbors ? "Squads [N]" : "Neighbors [N]"))
+                InspectingNeighbors = !InspectingNeighbors;
+            if (InspectingNeighbors)
+            {
+                string stats = frame.InspectedUnitRow < 0
+                    ? $"Grid {frame.GridBuildMilliseconds:F3} ms   ·   Select a unit"
+                    : $"Grid {frame.GridBuildMilliseconds:F3} ms   ·   {neighborhood.Neighbors} neighbors / {neighborhood.Candidates} candidates";
+                GUI.Label(new Rect(270, 55, Screen.width - 280, 23), stats);
+            }
             if (SelectedSquad < 0)
                 return;
 

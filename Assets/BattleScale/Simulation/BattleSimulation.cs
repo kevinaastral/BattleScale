@@ -10,10 +10,12 @@ namespace BattleScale.Simulation
         private const float TravelSpeed = 12f;
 
         private readonly UnitStore units;
+        private readonly UnitSpatialGrid grid;
         private readonly SquadFrame[] squads;
         private readonly Queue<(int Squad, float2 Destination)> commands = new();
         private long tick;
         private bool disposed;
+        private EntityId inspectedUnit;
 
         public BattleSimulation(ReadOnlySpan<SquadSpawn> spawns)
         {
@@ -32,15 +34,27 @@ namespace BattleScale.Simulation
 
             squads = new SquadFrame[spawns.Length];
             units = new UnitStore(total);
-            for (int index = 0; index < spawns.Length; index++)
+            try
             {
-                var spawn = spawns[index];
-                squads[index] = new SquadFrame(spawn.Team, spawn.Center, spawn.Center);
-                for (int member = 0; member < spawn.MemberCount; member++)
+                grid = new UnitSpatialGrid(new float2(-55, -38), new int2(55, 38), 2f, total);
+                for (int index = 0; index < spawns.Length; index++)
                 {
-                    float2 offset = spawn.OffsetAt(member);
-                    units.TryCreate(spawn.Center + offset, default, out _, new FormationSlot(index, offset));
+                    var spawn = spawns[index];
+                    squads[index] = new SquadFrame(spawn.Team, spawn.Center, spawn.Center);
+                    for (int member = 0; member < spawn.MemberCount; member++)
+                    {
+                        float2 offset = spawn.OffsetAt(member);
+                        units.TryCreate(spawn.Center + offset, default, out _, new FormationSlot(index, offset));
+                    }
                 }
+
+                grid.Rebuild(units.Positions);
+            }
+            catch
+            {
+                grid?.Dispose();
+                units.Dispose();
+                throw;
             }
         }
 
@@ -60,13 +74,35 @@ namespace BattleScale.Simulation
             ApplyCommands();
             AdvanceSquads();
             CommitUnitMotion();
+            grid.Rebuild(units.Positions);
             tick++;
+        }
+
+        public void InspectUnit(float2 point, float radius)
+        {
+            ThrowIfDisposed();
+            var query = grid.QueryRadius(point, radius);
+            var positions = units.Positions;
+            inspectedUnit = default;
+            double nearest = double.PositiveInfinity;
+            while (query.MoveNext())
+            {
+                int row = query.Current;
+                double distance = math.lengthsq((double2)positions[row] - (double2)point);
+                var entity = units.GetEntityAtRow(row);
+                if (distance < nearest || (distance == nearest && entity.Slot < inspectedUnit.Slot))
+                {
+                    nearest = distance;
+                    inspectedUnit = entity;
+                }
+            }
         }
 
         public BattleFrame ReadFrame()
         {
             ThrowIfDisposed();
-            return new BattleFrame(tick, units, squads);
+            units.TryGetRow(inspectedUnit, out int inspectedRow);
+            return new BattleFrame(tick, units, squads, grid, inspectedRow);
         }
 
         private void ApplyCommands()
@@ -118,6 +154,7 @@ namespace BattleScale.Simulation
 
             disposed = true;
             commands.Clear();
+            grid.Dispose();
             units.Dispose();
         }
     }

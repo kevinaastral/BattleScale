@@ -71,6 +71,12 @@ namespace BattleScale.Simulation
             return true;
         }
 
+        public EntityId GetEntityAtRow(int row)
+        {
+            int slot = slotByRow[row];
+            return new EntityId(slot, slots[slot].Generation);
+        }
+
         public bool TryGetRow(EntityId entity, out int row)
         {
             ThrowIfDisposed();

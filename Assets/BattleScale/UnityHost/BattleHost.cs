@@ -260,6 +260,8 @@ namespace BattleScale.UnityHost
                     : "Squad in passage · retry after it reforms",
                 _ => frame.IsWaitingForPassage(SelectedSquad) ? "Waiting for the gate · formation held"
                     : frame.IsPassingInSingleFile(SelectedSquad) ? "Single file · shared route"
+                    : squad.FormationMotion == FormationMotion.Weaving ? "Weaving · units choose their own way"
+                    : squad.FormationMotion == FormationMotion.Reforming ? "Reforming at destination"
                     : frame.GetSquadRoute(SelectedSquad).IsEmpty ? "" : "Formation march · shared route"
             };
             GUI.Label(new Rect(14, 77, 620, 23), order);

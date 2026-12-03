@@ -25,7 +25,7 @@ namespace BattleScale.Simulation
         private readonly bool requiresPassage;
         private float march;
         private Phase phase;
-        private int reformed;
+        private int cleared;
         private int entered;
 
         public SquadPassage(float2[] points, SquadSpawn formation, BattlefieldMap map)
@@ -79,6 +79,8 @@ namespace BattleScale.Simulation
         public bool IsComplete => phase == Phase.Complete;
         public bool RequiresPassage => requiresPassage;
         public bool IsInFormation => phase != Phase.Passage;
+        public bool IsDeparting => phase == Phase.Departure && requiresPassage;
+        public bool IsAtMarchLimit => march == (phase == Phase.Approach ? approachEnd : Length);
         public float2 Center => PointAt(march);
         public ReadOnlySpan<float2> Points => points;
         public FormationSlot ReformedSlot(FormationSlot slot)
@@ -87,9 +89,15 @@ namespace BattleScale.Simulation
             return new FormationSlot(slot.Squad, formation.OffsetAt(member), member);
         }
 
-        public void Advance(float maxTravel, bool formationReady)
+        public float2 LookAhead(float distance)
         {
-            if (!formationReady)
+            float end = phase == Phase.Approach ? approachEnd : Length;
+            return PointAt(math.min(end, Forward(march, distance)));
+        }
+
+        public void Advance(float maxTravel, bool formationReady, bool flexible)
+        {
+            if (!formationReady && (!flexible || IsAtMarchLimit))
                 return;
 
             if (phase == Phase.Approach)
@@ -164,9 +172,9 @@ namespace BattleScale.Simulation
             }
             if (progress[member] < 0)
                 entered++;
+            if (progress[member] < exit && reached >= exit)
+                cleared++;
             progress[member] = reached;
-            if (float.IsPositiveInfinity(progress[member]))
-                reformed++;
         }
 
         private float ReachedLaneDistance(float2 position, float distance)
@@ -187,7 +195,7 @@ namespace BattleScale.Simulation
 
         public bool FinishTick()
         {
-            if (phase == Phase.Passage && reformed == progress.Length)
+            if (phase == Phase.Passage && cleared == progress.Length)
             {
                 phase = Phase.Departure;
                 march = departureStart;

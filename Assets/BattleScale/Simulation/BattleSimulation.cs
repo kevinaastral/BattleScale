@@ -21,6 +21,8 @@ namespace BattleScale.Simulation
         private readonly float2[] targets;
         private readonly bool[] formationReady;
         private readonly int[] ticksOutOfFormation;
+        private readonly bool[] flexibleTravel;
+        private readonly bool[] destinationAssigned;
         private readonly Queue<(int Squad, float2 Destination)> commands = new();
         private readonly Queue<(int Squad, SquadPassage Route)> passageQueue = new();
         private int passageOwner = -1;
@@ -49,6 +51,8 @@ namespace BattleScale.Simulation
             passages = new SquadPassage[spawns.Length];
             formationReady = new bool[spawns.Length];
             ticksOutOfFormation = new int[spawns.Length];
+            flexibleTravel = new bool[spawns.Length];
+            destinationAssigned = new bool[spawns.Length];
             Array.Fill(formationReady, true);
             avoidance = new UnitAvoidance(total, MaxTravel, map == null ? 0 : map.Walls.Length);
             targets = new float2[total];
@@ -143,7 +147,13 @@ namespace BattleScale.Simulation
                 var squad = squads[command.Squad];
                 var result = PlanMove(command.Squad, command.Destination);
                 float2 destination = result == MoveOrderStatus.Accepted ? command.Destination : squad.Destination;
-                squads[command.Squad] = new SquadFrame(squad.Team, squad.Center, destination, result);
+                if (!squad.Destination.Equals(destination))
+                {
+                    flexibleTravel[command.Squad] = false;
+                    destinationAssigned[command.Squad] = false;
+                    ticksOutOfFormation[command.Squad] = 0;
+                }
+                squads[command.Squad] = new SquadFrame(squad.Team, squad.Center, destination, result, squad.FormationMotion);
             }
         }
 
@@ -284,13 +294,94 @@ namespace BattleScale.Simulation
             {
                 var squad = squads[index];
                 var passage = passages[index];
-                if (passage != null && (!passage.RequiresPassage || passageOwner == index))
-                    passage.Advance(MaxTravel, formationReady[index]);
+                bool waiting = passage?.RequiresPassage == true && passageOwner != index;
+                if (!waiting && (passage == null || passage.IsInFormation))
+                {
+                    if (!flexibleTravel[index])
+                        flexibleTravel[index] = passage?.IsDeparting == true || MarchCorridorIsObstructed(index, squad, passage);
+                    passage?.Advance(MaxTravel, formationReady[index], flexibleTravel[index]);
+                }
                 float2 center = passage == null
                     ? SquadPassage.MoveTowards(squad.Center, squad.Destination, MaxTravel)
                     : passage.Center;
-                squads[index] = new SquadFrame(squad.Team, center, squad.Destination, squad.MoveOrder);
+                if (center.Equals(squad.Destination) && flexibleTravel[index] && !destinationAssigned[index] &&
+                    MembersNearDestination(index, squad.Destination))
+                {
+                    FormationRestoration.Assign(units, index, definitions[index], squad.Destination, map);
+                    destinationAssigned[index] = true;
+                }
+
+                FormationMotion motion;
+                if (waiting)
+                    motion = FormationMotion.WaitingForPassage;
+                else if (passage?.IsInFormation == false)
+                    motion = FormationMotion.SingleFile;
+                else if (center.Equals(squad.Destination) && squad.Center.Equals(squad.Destination) && formationReady[index])
+                {
+                    flexibleTravel[index] = false;
+                    motion = FormationMotion.Holding;
+                }
+                else if (center.Equals(squad.Destination) && (destinationAssigned[index] ||
+                    (!flexibleTravel[index] && center.Equals(squad.Center))))
+                    motion = FormationMotion.Reforming;
+                else
+                    motion = flexibleTravel[index] ? FormationMotion.Weaving : FormationMotion.Marching;
+
+                squads[index] = new SquadFrame(squad.Team, center, squad.Destination, squad.MoveOrder, motion);
             }
+        }
+
+        private bool MarchCorridorIsObstructed(int index, SquadFrame squad, SquadPassage passage)
+        {
+            const int lookAheadTicks = 6;
+            float2 ahead = passage?.LookAhead(MaxTravel * lookAheadTicks) ??
+                SquadPassage.MoveTowards(squad.Center, squad.Destination, MaxTravel * lookAheadTicks);
+            float2 movement = ahead - squad.Center;
+            if (math.lengthsq(movement) < 0.000001f)
+                return false;
+
+            var definition = definitions[index];
+            if (map != null)
+            {
+                for (int member = 0; member < definition.MemberCount; member++)
+                {
+                    float2 slot = definition.OffsetAt(member);
+                    if (!map.CanTraverse(squad.Center + slot, ahead + slot))
+                        return true;
+                }
+            }
+
+            float2 extent = definition.HalfExtents + 2 * BattlefieldMap.UnitRadius;
+            float range = math.length(extent) + math.length(movement) + MaxTravel * lookAheadTicks;
+            var query = grid.QueryRadius(squad.Center, range);
+            var positions = units.Positions;
+            var velocities = units.Velocities;
+            var slots = units.Formations;
+            while (query.MoveNext())
+            {
+                int row = query.Current;
+                if (slots[row].Squad == index)
+                    continue;
+
+                float2 relative = positions[row] - squad.Center;
+                float2 relativeTravel = velocities[row] * (lookAheadTicks * TickSeconds) - movement;
+                if (BattlefieldMap.IntersectsBox(relative, relativeTravel, -extent, extent))
+                    return true;
+            }
+            return false;
+        }
+
+        private bool MembersNearDestination(int index, float2 destination)
+        {
+            var positions = units.Positions;
+            var slots = units.Formations;
+            float2 area = definitions[index].HalfExtents + 1.5f;
+            for (int row = 0; row < slots.Length; row++)
+            {
+                if (slots[row].Squad == index && math.any(math.abs(positions[row] - destination) > area))
+                    return false;
+            }
+            return true;
         }
 
         private void CommitUnitMotion()
@@ -303,9 +394,11 @@ namespace BattleScale.Simulation
                 var squad = squads[slot.Squad];
                 var passage = passages[slot.Squad];
                 float2 current = positions[row];
-                targets[row] = passage?.Target(slot.Member, slot.Offset, MaxTravel) ?? squad.Center + slot.Offset;
+                targets[row] = squad.FormationMotion == FormationMotion.Weaving
+                    ? WeavingTarget(current, slot, squad, passage)
+                    : passage?.Target(slot.Member, slot.Offset, MaxTravel) ?? squad.Center + slot.Offset;
                 float2 preferred = SquadPassage.MoveTowards(current, targets[row], MaxTravel);
-                avoidance.SetPreferred(row, current, preferred, passage == null || passage.IsInFormation, map);
+                avoidance.SetPreferred(row, current, preferred, squad.FormationMotion, map);
             }
 
             avoidance.Solve(positions, units.Velocities, formations, grid, map);
@@ -317,9 +410,87 @@ namespace BattleScale.Simulation
                 float2 position = positions[row] + move;
                 units.CommitMotion(row, position, move / TickSeconds);
                 passages[slot.Squad]?.CommitMember(slot.Member, position, targets[row]);
-                formationReady[slot.Squad] &= math.distancesq(position, targets[row]) <= 0.00000001f;
+                var route = passages[slot.Squad];
+                float2 reference = route?.IsInFormation == false ? targets[row] : squads[slot.Squad].Center + slot.Offset;
+                formationReady[slot.Squad] &= math.distancesq(position, reference) <= 0.00000001f;
             }
         }
+
+        private float2 WeavingTarget(float2 position, FormationSlot slot, SquadFrame squad, SquadPassage passage)
+        {
+            if (passage == null)
+                return DetourAroundParkedSquads(slot.Squad, position, squad.Destination + slot.Offset);
+
+            const float lookAhead = MaxTravel * 4;
+            float2 ahead = passage.LookAhead(lookAhead);
+            if (passage.IsAtMarchLimit || ahead.Equals(squad.Destination))
+                return ahead + slot.Offset;
+
+            float2 forward = math.normalizesafe(ahead - squad.Center);
+            float2 lateral = new float2(-forward.y, forward.x);
+            float width = math.dot(math.abs(lateral), definitions[slot.Squad].HalfExtents);
+            float offset = math.clamp(math.dot(position - squad.Center, lateral), -width, width);
+            float2 target = ahead + lateral * offset;
+            return map.CanTraverse(position, target) ? target : ahead;
+        }
+
+        private float2 DetourAroundParkedSquads(int squad, float2 start, float2 goal)
+        {
+            const float clearance = 2 * BattlefieldMap.UnitRadius;
+            for (int other = 0; other < squads.Length; other++)
+            {
+                if (other == squad || squads[other].FormationMotion != FormationMotion.Holding ||
+                    definitions[other].Spacing >= 2 * clearance)
+                    continue;
+
+                float2 center = squads[other].Center;
+                float2 extent = definitions[other].HalfExtents + clearance;
+                float2 min = center - extent;
+                float2 max = center + extent;
+                if (!BattlefieldMap.IntersectsBox(start, goal - start, min, max) ||
+                    !math.any(start < min | start > max))
+                    continue;
+
+                goal = DetourAroundBox(start, goal, min, max);
+            }
+            return goal;
+        }
+
+        private float2 DetourAroundBox(float2 start, float2 goal, float2 min, float2 max)
+        {
+            float2 lower = min - 0.15f;
+            float2 upper = max + 0.15f;
+            Span<float2> corners = stackalloc float2[4]
+            {
+                lower, new float2(lower.x, upper.y), upper, new float2(upper.x, lower.y)
+            };
+            float best = float.PositiveInfinity;
+            float2 waypoint = goal;
+            for (int first = 0; first < corners.Length; first++)
+            {
+                float2 entry = corners[first];
+                if (math.distancesq(start, entry) < 0.01f || !ClearOfBox(start, entry, min, max))
+                    continue;
+
+                for (int last = 0; last < corners.Length; last++)
+                {
+                    float2 exit = corners[last];
+                    if (!ClearOfBox(entry, exit, min, max) || !ClearOfBox(exit, goal, min, max))
+                        continue;
+
+                    float length = math.distance(start, entry) + math.distance(entry, exit) + math.distance(exit, goal);
+                    if (length < best)
+                    {
+                        best = length;
+                        waypoint = entry;
+                    }
+                }
+            }
+            return waypoint;
+        }
+
+        private bool ClearOfBox(float2 start, float2 goal, float2 min, float2 max) =>
+            !BattlefieldMap.IntersectsBox(start, goal - start, min, max) && (map == null || map.CanTraverse(start, goal));
 
         private void UpdatePassages()
         {
@@ -355,7 +526,8 @@ namespace BattleScale.Simulation
             {
                 var route = passages[squad];
                 var frame = squads[squad];
-                bool canRestore = route?.IsInFormation ?? frame.Center.Equals(frame.Destination);
+                bool canRestore = route != null ? route.IsInFormation && route.IsAtMarchLimit
+                    : frame.Center.Equals(frame.Destination);
                 if (formationReady[squad] || !canRestore)
                 {
                     ticksOutOfFormation[squad] = 0;

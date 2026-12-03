@@ -98,6 +98,62 @@ namespace BattleScale.Tests
             Assert.That(map.CanTraverse(start + slide, waypoint), Is.True);
         }
 
+        [TestCase(2.5f, true)]
+        [TestCase(1f, false)]
+        public void MovesThroughGapsOrAroundADenseForeignFormation(float spacing, bool expectInterleaving)
+        {
+            var spawns = new[]
+            {
+                new SquadSpawn(0, new float2(0, -9), 4, 4, 1),
+                new SquadSpawn(0, default, 5, 5, spacing)
+            };
+            var map = new BattlefieldMap(new float2(-18), new float2(18));
+            using var battle = new BattleSimulation(spawns, map);
+            var destination = new float2(0, 9);
+            Assert.That(battle.TryQueueMove(0, destination), Is.True);
+
+            bool marchedInFormation = false;
+            bool weaved = false;
+            var crossedInside = new bool[spawns[0].MemberCount];
+            int settled = 0;
+            for (int tick = 0; tick < 480; tick++)
+            {
+                battle.Step();
+                var frame = battle.ReadFrame();
+                var squad = frame.GetSquad(0);
+                UnitAvoidanceTests.AssertNoSweptPenetration(frame);
+                for (int member = 0; member < spawns[1].MemberCount; member++)
+                    Assert.That(frame.Positions[spawns[0].MemberCount + member], Is.EqualTo(spawns[1].OffsetAt(member)));
+                marchedInFormation |= squad.FormationMotion == FormationMotion.Marching;
+                weaved |= squad.FormationMotion == FormationMotion.Weaving;
+                for (int row = 0; row < spawns[0].MemberCount; row++)
+                {
+                    float2 before = frame.PreviousPositions[row];
+                    float2 after = frame.Positions[row];
+                    if (before.y < 0 && after.y >= 0)
+                    {
+                        float x = math.lerp(before.x, after.x, -before.y / (after.y - before.y));
+                        crossedInside[row] |= math.abs(x) < 2 * spacing;
+                    }
+                }
+                settled = squad.FormationMotion == FormationMotion.Holding ? settled + 1 : 0;
+                if (settled == 8)
+                    break;
+            }
+
+            var final = battle.ReadFrame();
+            if (settled != 8)
+            {
+                for (int row = 0; row < final.Positions.Length; row++)
+                    TestContext.WriteLine($"row {row}: {final.Positions[row]}");
+            }
+            Assert.That(marchedInFormation && weaved, Is.True);
+            Assert.That(settled, Is.EqualTo(8));
+            Assert.That(CountArrived(final, spawns[0], 0, destination), Is.EqualTo(spawns[0].MemberCount));
+            for (int row = 0; row < crossedInside.Length; row++)
+                Assert.That(crossedInside[row], Is.EqualTo(expectInterleaving), $"Member {row} crossing path");
+        }
+
         private static void RunScenario(SquadSpawn[] spawns, float2[] destinations, BattlefieldMap map,
             int tickLimit, int secondOrderDelay = 0)
         {
@@ -111,6 +167,7 @@ namespace BattleScale.Tests
             long secondArrival = 0;
             int settledTicks = 0;
             bool observedQueue = false;
+            bool overlapped = false;
             for (int tick = 0; tick < tickLimit; tick++)
             {
                 if (tick == secondOrderDelay)
@@ -124,6 +181,8 @@ namespace BattleScale.Tests
                     UnitAvoidanceTests.AssertNoSweptPenetration(frame);
                 Assert.That(frame.IsPassingInSingleFile(0) && frame.IsPassingInSingleFile(1), Is.False);
                 observedQueue |= frame.IsWaitingForPassage(0) || frame.IsWaitingForPassage(1);
+                if (map == null)
+                    overlapped |= FormationsOverlap(frame, spawns[0].MemberCount);
                 occupiedFirst = CountArrived(frame, spawns[0], 0, destinations[0]);
                 occupiedSecond = CountArrived(frame, spawns[1], 1, destinations[1]);
                 bool firstSettled = occupiedFirst == spawns[0].MemberCount && frame.GetSquadRoute(0).IsEmpty;
@@ -136,6 +195,8 @@ namespace BattleScale.Tests
                 if (settledTicks == 8)
                 {
                     Assert.That(observedQueue, Is.EqualTo(map != null));
+                    if (map == null)
+                        Assert.That(overlapped, Is.True, "The two moving formations should interleave.");
                     TestContext.WriteLine($"Arrival ticks {firstArrival} and {secondArrival}.");
                     return;
                 }
@@ -178,6 +239,23 @@ namespace BattleScale.Tests
                 }
             }
             return count;
+        }
+
+        private static bool FormationsOverlap(BattleFrame frame, int firstCount)
+        {
+            float2 firstMin = frame.Positions[0], firstMax = firstMin;
+            float2 secondMin = frame.Positions[firstCount], secondMax = secondMin;
+            for (int row = 1; row < firstCount; row++)
+            {
+                firstMin = math.min(firstMin, frame.Positions[row]);
+                firstMax = math.max(firstMax, frame.Positions[row]);
+            }
+            for (int row = firstCount + 1; row < frame.Positions.Length; row++)
+            {
+                secondMin = math.min(secondMin, frame.Positions[row]);
+                secondMax = math.max(secondMax, frame.Positions[row]);
+            }
+            return math.all(firstMin < secondMax & secondMin < firstMax);
         }
     }
 }

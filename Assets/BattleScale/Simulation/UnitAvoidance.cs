@@ -16,6 +16,7 @@ namespace BattleScale.Simulation
         private readonly float2[] chosen;
         private readonly bool[] blocked;
         private readonly bool[] marching;
+        private readonly bool[] holding;
         private readonly int[] stalled;
         private readonly (int Row, float Distance)[] nearest = new (int, float)[MaxNeighbors];
         private readonly OrcaVelocity.Plane[] planes;
@@ -28,6 +29,7 @@ namespace BattleScale.Simulation
             chosen = new float2[capacity];
             blocked = new bool[capacity];
             marching = new bool[capacity];
+            holding = new bool[capacity];
             stalled = new int[capacity];
             planes = new OrcaVelocity.Plane[MaxNeighbors + wallCount];
         }
@@ -45,10 +47,12 @@ namespace BattleScale.Simulation
             }
         }
 
-        public void SetPreferred(int row, float2 position, float2 target, bool intactFormation, BattlefieldMap map)
+        public void SetPreferred(int row, float2 position, float2 target, FormationMotion motion, BattlefieldMap map)
         {
-            preferred[row] = map == null ? target - position : map.ConstrainMotion(position, target);
-            marching[row] = intactFormation;
+            holding[row] = motion == FormationMotion.Holding ||
+                (motion == FormationMotion.WaitingForPassage && math.distancesq(position, target) <= 0.00000001f);
+            preferred[row] = holding[row] ? default : map == null ? target - position : map.ConstrainMotion(position, target);
+            marching[row] = motion == FormationMotion.Marching;
         }
 
         public float2 GetDisplacement(int row) => chosen[row];
@@ -130,6 +134,9 @@ namespace BattleScale.Simulation
         private float2 Choose(int row, NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities,
             NativeArray<FormationSlot>.ReadOnly formations, UnitSpatialGrid grid, BattlefieldMap map)
         {
+            if (holding[row])
+                return default;
+
             float2 position = positions[row];
             float2 desired = preferred[row];
             int count = 0;
@@ -159,9 +166,13 @@ namespace BattleScale.Simulation
                 int other = nearest[index].Row;
                 float2 separation = positions[other] - position;
                 bool sameSquad = formations[row].Squad == formations[other].Squad;
-                float2 self = sameSquad ? desired : actual;
-                float2 neighbor = sameSquad ? preferred[other] : velocities[other] * BattleSimulation.TickSeconds;
-                planes[walls + index] = OrcaVelocity.AgentConstraint(separation, self, neighbor, OrcaDiameter, Horizon);
+                bool marchingTogether = sameSquad && marching[row] && marching[other];
+                float2 self = marchingTogether ? desired : actual;
+                float2 neighbor = marchingTogether ? preferred[other] : velocities[other] * BattleSimulation.TickSeconds;
+                if (holding[other])
+                    neighbor = default;
+                planes[walls + index] = OrcaVelocity.AgentConstraint(separation, self, neighbor,
+                    OrcaDiameter, Horizon, holding[other] ? 1f : 0.5f);
                 steerRight |= (!sameSquad || !marching[row] || !marching[other]) && math.dot(desired, preferred[other]) < 0 &&
                     math.dot(desired, separation) > 0 &&
                     Overlaps(separation, (preferred[other] - desired) * Horizon);

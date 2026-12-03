@@ -71,14 +71,19 @@ namespace BattleScale.Simulation
             {
                 float2 lower = wall.Min - UnitRadius;
                 float2 upper = wall.Max + UnitRadius;
-                float enter = 0;
-                float exit = 1;
-                if (ClipAxis(from.x, delta.x, lower.x, upper.x, ref enter, ref exit) &&
-                    ClipAxis(from.y, delta.y, lower.y, upper.y, ref enter, ref exit))
+                if (IntersectsBox(from, delta, lower, upper))
                     return false;
             }
 
             return true;
+        }
+
+        internal static bool IntersectsBox(float2 start, float2 displacement, float2 min, float2 max)
+        {
+            float enter = 0;
+            float exit = 1;
+            return ClipAxis(start.x, displacement.x, min.x, max.x, ref enter, ref exit) &&
+                ClipAxis(start.y, displacement.y, min.y, max.y, ref enter, ref exit);
         }
 
         internal float2 ConstrainMotion(float2 from, float2 to)

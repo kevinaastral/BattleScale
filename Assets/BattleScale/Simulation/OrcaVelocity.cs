@@ -21,7 +21,7 @@ namespace BattleScale.Simulation
         }
 
         public static Plane AgentConstraint(float2 separation, float2 selfVelocity, float2 otherVelocity,
-            float combinedRadius, float horizon)
+            float combinedRadius, float horizon, float responsibility = 0.5f)
         {
             float2 relative = selfVelocity - otherVelocity;
             float distanceSquared = math.lengthsq(separation);
@@ -49,7 +49,7 @@ namespace BattleScale.Simulation
                 correction = math.dot(relative, tangent) * tangent - relative;
             }
 
-            return new Plane(normal, math.dot(normal, selfVelocity + 0.5f * correction));
+            return new Plane(normal, math.dot(normal, selfVelocity + responsibility * correction));
         }
 
         public static float2 Solve(ReadOnlySpan<Plane> constraints, float2 preferred, float speed, int fixedConstraints = 0)

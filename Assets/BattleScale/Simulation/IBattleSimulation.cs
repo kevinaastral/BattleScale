@@ -9,7 +9,9 @@ namespace BattleScale.Simulation
         None,
         Accepted,
         DestinationBlocked,
+        DestinationOccupied,
         NoRoute,
+        PassageBlocked,
         PassageInProgress
     }
 
@@ -47,9 +49,10 @@ namespace BattleScale.Simulation
         private readonly SquadFrame[] squads;
         private readonly UnitSpatialGrid grid;
         private readonly SquadPassage[] passages;
+        private readonly int passageOwner;
 
         internal BattleFrame(long tick, UnitStore units, SquadFrame[] squads, UnitSpatialGrid grid, int inspectedUnitRow,
-            SquadPassage[] passages, int pathSearches)
+            SquadPassage[] passages, int pathSearches, int passageOwner)
         {
             Tick = tick;
             Positions = units.Positions;
@@ -58,6 +61,7 @@ namespace BattleScale.Simulation
             this.squads = squads;
             this.grid = grid;
             this.passages = passages;
+            this.passageOwner = passageOwner;
             PathSearches = pathSearches;
             InspectedUnitRow = inspectedUnitRow;
             GridBuildMilliseconds = grid.BuildMilliseconds;
@@ -71,6 +75,7 @@ namespace BattleScale.Simulation
         public ReadOnlySpan<float2> GetSquadRoute(int index) =>
             passages[index] == null ? ReadOnlySpan<float2>.Empty : passages[index].Points;
         public bool IsPassingInSingleFile(int index) => passages[index] != null && !passages[index].IsInFormation;
+        public bool IsWaitingForPassage(int index) => passages[index]?.RequiresPassage == true && index != passageOwner;
         public int GetUnitSquad(int row) => formations[row].Squad;
         public RadiusQuery QueryRadius(float2 center, float radius) => grid.QueryRadius(center, radius);
     }

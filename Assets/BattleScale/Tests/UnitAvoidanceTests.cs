@@ -55,20 +55,23 @@ namespace BattleScale.Tests
 
         internal static void AssertNoSweptPenetration(BattleFrame frame)
         {
-            const double minimumSquared = 0.7999 * 0.7999;
             for (int first = 0; first < frame.Positions.Length; first++)
             {
                 for (int second = first + 1; second < frame.Positions.Length; second++)
-                {
-                    double2 start = (double2)frame.PreviousPositions[first] - frame.PreviousPositions[second];
-                    double2 end = (double2)frame.Positions[first] - frame.Positions[second];
-                    double2 delta = end - start;
-                    double length = math.lengthsq(delta);
-                    double time = length == 0 ? 0 : math.saturate(-math.dot(start, delta) / length);
-                    if (math.lengthsq(start + time * delta) < minimumSquared)
-                        Assert.Fail($"Units {first} and {second} passed through each other on tick {frame.Tick}.");
-                }
+                    AssertPairSweep(frame, first, second);
             }
+        }
+
+        internal static void AssertPairSweep(BattleFrame frame, int first, int second)
+        {
+            const double minimumSquared = 0.7999 * 0.7999;
+            double2 start = (double2)frame.PreviousPositions[first] - frame.PreviousPositions[second];
+            double2 end = (double2)frame.Positions[first] - frame.Positions[second];
+            double2 delta = end - start;
+            double length = math.lengthsq(delta);
+            double time = length == 0 ? 0 : math.saturate(-math.dot(start, delta) / length);
+            if (math.lengthsq(start + time * delta) < minimumSquared)
+                Assert.Fail($"Units {first} and {second} passed through each other on tick {frame.Tick}.");
         }
     }
 }

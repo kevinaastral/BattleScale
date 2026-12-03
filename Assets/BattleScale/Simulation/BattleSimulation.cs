@@ -20,7 +20,10 @@ namespace BattleScale.Simulation
         private readonly UnitAvoidance avoidance;
         private readonly float2[] targets;
         private readonly bool[] formationReady;
+        private readonly int[] ticksOutOfFormation;
         private readonly Queue<(int Squad, float2 Destination)> commands = new();
+        private readonly Queue<(int Squad, SquadPassage Route)> passageQueue = new();
+        private int passageOwner = -1;
         private long tick;
         private bool disposed;
         private EntityId inspectedUnit;
@@ -45,6 +48,7 @@ namespace BattleScale.Simulation
             definitions = spawns.ToArray();
             passages = new SquadPassage[spawns.Length];
             formationReady = new bool[spawns.Length];
+            ticksOutOfFormation = new int[spawns.Length];
             Array.Fill(formationReady, true);
             avoidance = new UnitAvoidance(total, MaxTravel, map == null ? 0 : map.Walls.Length);
             targets = new float2[total];
@@ -96,9 +100,11 @@ namespace BattleScale.Simulation
         {
             ThrowIfDisposed();
             ApplyCommands();
+            AdmitPassage();
             AdvanceSquads();
             CommitUnitMotion();
             UpdatePassages();
+            RestoreStalledFormations();
             grid.Rebuild(units.Positions);
             tick++;
         }
@@ -127,7 +133,7 @@ namespace BattleScale.Simulation
         {
             ThrowIfDisposed();
             units.TryGetRow(inspectedUnit, out int inspectedRow);
-            return new BattleFrame(tick, units, squads, grid, inspectedRow, passages, pathSearches);
+            return new BattleFrame(tick, units, squads, grid, inspectedRow, passages, pathSearches, passageOwner);
         }
 
         private void ApplyCommands()
@@ -143,10 +149,10 @@ namespace BattleScale.Simulation
 
         private MoveOrderStatus PlanMove(int index, float2 destination)
         {
+            var squad = squads[index];
             if (map == null)
                 return MoveOrderStatus.Accepted;
 
-            var squad = squads[index];
             var spawn = definitions[index];
             bool canMoveDirectly = true;
             for (int member = 0; member < spawn.MemberCount; member++)
@@ -158,10 +164,21 @@ namespace BattleScale.Simulation
                 canMoveDirectly &= map.CanTraverse(squad.Center + offset, goal);
             }
 
+            if (DestinationReserved(index, destination))
+                return MoveOrderStatus.DestinationOccupied;
+
             if (passages[index] != null)
-                return squad.Destination.Equals(destination) ? MoveOrderStatus.Accepted : MoveOrderStatus.PassageInProgress;
+            {
+                if (squad.Destination.Equals(destination))
+                    return MoveOrderStatus.Accepted;
+                if (passageOwner == index || !passages[index].RequiresPassage)
+                    return MoveOrderStatus.PassageInProgress;
+            }
             if (canMoveDirectly)
+            {
+                passages[index] = null;
                 return MoveOrderStatus.Accepted;
+            }
 
             for (int member = 0; member < spawn.MemberCount; member++)
             {
@@ -174,8 +191,91 @@ namespace BattleScale.Simulation
             if (route == null)
                 return MoveOrderStatus.NoRoute;
 
-            passages[index] = new SquadPassage(route, spawn, map);
+            var passage = new SquadPassage(route, spawn, map);
+            passages[index] = passage;
+            if (passage.RequiresPassage)
+                passageQueue.Enqueue((index, passage));
             return MoveOrderStatus.Accepted;
+        }
+
+        private bool DestinationReserved(int index, float2 destination)
+        {
+            for (int other = 0; other < squads.Length; other++)
+            {
+                if (other == index)
+                    continue;
+
+                const float diameter = 2 * BattlefieldMap.UnitRadius;
+                float2 area = definitions[index].HalfExtents + definitions[other].HalfExtents + diameter;
+                if (math.all(math.abs(squads[other].Destination - destination) < area))
+                    return true;
+            }
+            return false;
+        }
+
+        private void AdmitPassage()
+        {
+            if (passageOwner >= 0 && passages[passageOwner] != null)
+                return;
+
+            passageOwner = -1;
+            while (passageQueue.TryDequeue(out var request))
+            {
+                if (passages[request.Squad] != request.Route)
+                    continue;
+
+                var route = RouteAroundParkedSquads(request.Squad, request.Route);
+                if (route == null)
+                {
+                    var squad = squads[request.Squad];
+                    squads[request.Squad] = new SquadFrame(squad.Team, squad.Center, squad.Center, MoveOrderStatus.PassageBlocked);
+                    passages[request.Squad] = null;
+                    continue;
+                }
+
+                passages[request.Squad] = route;
+                if (!route.RequiresPassage)
+                    continue;
+
+                passageOwner = request.Squad;
+                break;
+            }
+        }
+
+        private SquadPassage RouteAroundParkedSquads(int moving, SquadPassage route)
+        {
+            List<BattlefieldWall> occupied = null;
+            List<BattlefieldWall> formationObstacles = null;
+            for (int other = 0; other < squads.Length; other++)
+            {
+                if (other == moving || passages[other] != null || !squads[other].Center.Equals(squads[other].Destination))
+                    continue;
+
+                occupied ??= new List<BattlefieldWall>(map.Walls.ToArray());
+                formationObstacles ??= new List<BattlefieldWall>();
+                float2 extent = definitions[other].HalfExtents + BattlefieldMap.UnitRadius;
+                float2 center = squads[other].Center;
+                occupied.Add(new BattlefieldWall(center - extent, center + extent));
+                extent += definitions[moving].HalfExtents;
+                formationObstacles.Add(new BattlefieldWall(center - extent, center + extent));
+            }
+            if (occupied == null)
+                return route;
+
+            var formationMap = new BattlefieldMap(map.Min, map.Max, formationObstacles.ToArray());
+            var points = route.Points;
+            for (int index = 1; index < points.Length; index++)
+            {
+                if (formationMap.CanTraverse(points[index - 1], points[index]))
+                    continue;
+
+                var planningMap = new BattlefieldMap(map.Min, map.Max, occupied.ToArray());
+                pathSearches++;
+                var squad = squads[moving];
+                var detour = new SquadPathfinder(planningMap).FindRoute(squad.Center, squad.Destination);
+                return detour == null ? null : new SquadPassage(detour, definitions[moving], planningMap);
+            }
+            return route;
         }
 
         private void AdvanceSquads()
@@ -184,7 +284,8 @@ namespace BattleScale.Simulation
             {
                 var squad = squads[index];
                 var passage = passages[index];
-                passage?.Advance(MaxTravel, formationReady[index]);
+                if (passage != null && (!passage.RequiresPassage || passageOwner == index))
+                    passage.Advance(MaxTravel, formationReady[index]);
                 float2 center = passage == null
                     ? SquadPassage.MoveTowards(squad.Center, squad.Destination, MaxTravel)
                     : passage.Center;
@@ -239,7 +340,32 @@ namespace BattleScale.Simulation
                     }
                 }
                 if (passage.IsComplete)
+                {
                     passages[index] = null;
+                    if (passageOwner == index)
+                        passageOwner = -1;
+                }
+            }
+        }
+
+        private void RestoreStalledFormations()
+        {
+            const int retryAfter = 40;
+            for (int squad = 0; squad < squads.Length; squad++)
+            {
+                var route = passages[squad];
+                var frame = squads[squad];
+                bool canRestore = route?.IsInFormation ?? frame.Center.Equals(frame.Destination);
+                if (formationReady[squad] || !canRestore)
+                {
+                    ticksOutOfFormation[squad] = 0;
+                    continue;
+                }
+                if (++ticksOutOfFormation[squad] == retryAfter)
+                {
+                    FormationRestoration.Assign(units, squad, definitions[squad], route?.Center ?? frame.Center, map);
+                    ticksOutOfFormation[squad] = 0;
+                }
             }
         }
 
@@ -256,6 +382,7 @@ namespace BattleScale.Simulation
 
             disposed = true;
             commands.Clear();
+            passageQueue.Clear();
             grid.Dispose();
             units.Dispose();
         }

@@ -16,8 +16,10 @@ namespace BattleScale.Simulation
         private readonly float2[] chosen;
         private readonly bool[] blocked;
         private readonly bool[] marching;
+        private readonly int[] stalled;
         private readonly (int Row, float Distance)[] nearest = new (int, float)[MaxNeighbors];
         private readonly OrcaVelocity.Plane[] planes;
+        private int recoveryStart;
 
         public UnitAvoidance(int capacity, float maxTravel, int wallCount)
         {
@@ -26,6 +28,7 @@ namespace BattleScale.Simulation
             chosen = new float2[capacity];
             blocked = new bool[capacity];
             marching = new bool[capacity];
+            stalled = new int[capacity];
             planes = new OrcaVelocity.Plane[MaxNeighbors + wallCount];
         }
 
@@ -44,7 +47,7 @@ namespace BattleScale.Simulation
 
         public void SetPreferred(int row, float2 position, float2 target, bool intactFormation, BattlefieldMap map)
         {
-            preferred[row] = map == null || map.CanTraverse(position, target) ? target - position : default;
+            preferred[row] = map == null ? target - position : map.ConstrainMotion(position, target);
             marching[row] = intactFormation;
         }
 
@@ -65,6 +68,63 @@ namespace BattleScale.Simulation
                         chosen[row] = default;
                 }
             }
+
+            RecoverStalledMoves(positions, grid, map);
+        }
+
+        private void RecoverStalledMoves(NativeArray<float2>.ReadOnly positions, UnitSpatialGrid grid, BattlefieldMap map)
+        {
+            for (int offset = 0; offset < positions.Length; offset++)
+            {
+                int row = (recoveryStart + offset) % positions.Length;
+                float2 desired = preferred[row];
+                if (math.lengthsq(desired) < 0.000025f || math.lengthsq(chosen[row]) >= 0.000025f)
+                {
+                    stalled[row] = 0;
+                    continue;
+                }
+                stalled[row] = math.min(stalled[row] + 1, 8);
+                if (stalled[row] < 8)
+                    continue;
+
+                float2 forward = math.normalizesafe(desired);
+                float2 right = new float2(forward.y, -forward.x);
+                float speed = math.min(maxTravel * 0.45f, math.length(desired));
+                // Try forward first, then peel sideways from the blocked line.
+                if (TryRecovery(row, forward * speed, positions, grid, map) ||
+                    TryRecovery(row, math.normalizesafe(forward + right) * speed, positions, grid, map) ||
+                    TryRecovery(row, math.normalizesafe(forward - right) * speed, positions, grid, map) ||
+                    TryRecovery(row, right * speed, positions, grid, map))
+                    continue;
+
+                TryRecovery(row, -right * speed, positions, grid, map);
+            }
+            if (positions.Length > 0)
+                recoveryStart = (recoveryStart + 1) % positions.Length;
+        }
+
+        private bool TryRecovery(int row, float2 delta, NativeArray<float2>.ReadOnly positions,
+            UnitSpatialGrid grid, BattlefieldMap map)
+        {
+            float2 position = positions[row];
+            float2 destination = position + delta;
+            if (map != null && !map.CanTraverse(position, destination))
+                return false;
+
+            var query = grid.QueryRadius(position, Diameter + 2 * maxTravel + 0.0001f);
+            while (query.MoveNext())
+            {
+                int other = query.Current;
+                if (other == row)
+                    continue;
+                double2 start = (double2)positions[other] - position;
+                double2 end = (double2)(positions[other] + chosen[other]) - destination;
+                if (Overlaps(start, end - start))
+                    return false;
+            }
+
+            chosen[row] = delta;
+            return true;
         }
 
         private float2 Choose(int row, NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities,
@@ -111,7 +171,7 @@ namespace BattleScale.Simulation
                 desired += math.normalizesafe(new float2(desired.y, -desired.x)) * (maxTravel * 0.25f);
 
             float2 solved = OrcaVelocity.Solve(planes.AsSpan(0, walls + count), desired, maxTravel, walls);
-            return map == null || map.CanTraverse(position, position + solved) ? solved : default;
+            return map == null ? solved : map.ConstrainMotion(position, position + solved);
         }
 
         private bool StopConflictingMoves(NativeArray<float2>.ReadOnly positions, UnitSpatialGrid grid)

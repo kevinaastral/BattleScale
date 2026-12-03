@@ -27,6 +27,9 @@ namespace BattleScale.Simulation
             return new float2(memberIndex % Columns - (rowWidth - 1) * 0.5f,
                 row - (rows - 1) * 0.5f) * Spacing;
         }
+
+        internal float2 HalfExtents => new float2(math.min(Columns, MemberCount) - 1,
+            (MemberCount - 1) / Columns) * (Spacing * 0.5f);
     }
 
     internal readonly struct FormationSlot

@@ -81,6 +81,20 @@ namespace BattleScale.Simulation
             return true;
         }
 
+        internal float2 ConstrainMotion(float2 from, float2 to)
+        {
+            if (CanTraverse(from, to))
+                return to - from;
+
+            var horizontal = new float2(to.x, from.y);
+            var vertical = new float2(from.x, to.y);
+            bool canMoveX = CanTraverse(from, horizontal);
+            bool canMoveY = CanTraverse(from, vertical);
+            if (canMoveX && (!canMoveY || math.abs(to.x - from.x) >= math.abs(to.y - from.y)))
+                return horizontal - from;
+            return canMoveY ? vertical - from : default;
+        }
+
         // Intersect the sweep with the wall expanded by the unit radius on both axes.
         private static bool ClipAxis(float start, float delta, float min, float max, ref float enter, ref float exit)
         {

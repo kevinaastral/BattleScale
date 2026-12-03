@@ -22,6 +22,7 @@ namespace BattleScale.Simulation
         private readonly float departureStart;
         private readonly float entrance;
         private readonly float exit;
+        private readonly bool requiresPassage;
         private float march;
         private Phase phase;
         private int reformed;
@@ -38,7 +39,8 @@ namespace BattleScale.Simulation
 
             float forwardLimit = FindMarchLimit(0, 1, formation, map);
             float backwardLimit = FindMarchLimit(Length, -1, formation, map);
-            if (forwardLimit >= backwardLimit)
+            requiresPassage = forwardLimit < backwardLimit;
+            if (!requiresPassage)
                 phase = Phase.Departure;
 
             approachEnd = math.max(0, forwardLimit - 2f);
@@ -75,6 +77,7 @@ namespace BattleScale.Simulation
 
         private float Length => distances[distances.Length - 1];
         public bool IsComplete => phase == Phase.Complete;
+        public bool RequiresPassage => requiresPassage;
         public bool IsInFormation => phase != Phase.Passage;
         public float2 Center => PointAt(march);
         public ReadOnlySpan<float2> Points => points;
@@ -147,15 +150,39 @@ namespace BattleScale.Simulation
 
         public void CommitMember(int member, float2 position, float2 target)
         {
-            if (phase != Phase.Passage || math.distancesq(position, target) > ArrivalTolerance * ArrivalTolerance ||
-                planned[member] == progress[member])
+            if (phase != Phase.Passage || planned[member] == progress[member])
                 return;
 
+            float reached = planned[member];
+            if (math.distancesq(position, target) > ArrivalTolerance * ArrivalTolerance)
+            {
+                if (!math.isfinite(reached) || reached < 0)
+                    return;
+                reached = ReachedLaneDistance(position, reached);
+                if (reached < planned[member])
+                    return;
+            }
             if (progress[member] < 0)
                 entered++;
-            progress[member] = planned[member];
+            progress[member] = reached;
             if (float.IsPositiveInfinity(progress[member]))
                 reformed++;
+        }
+
+        private float ReachedLaneDistance(float2 position, float distance)
+        {
+            if (distance >= Length)
+                return -1;
+
+            int next = SegmentEnd(distance);
+            float2 start = PointAt(distance);
+            float2 tangent = math.normalizesafe(points[next] - start);
+            float offset = math.dot(position - start, tangent);
+            if (offset < 0 || math.distancesq(position, start + offset * tangent) >
+                BattlefieldMap.UnitRadius * BattlefieldMap.UnitRadius)
+                return -1;
+
+            return math.min(math.min(exit, distances[next]), distance + offset);
         }
 
         public bool FinishTick()

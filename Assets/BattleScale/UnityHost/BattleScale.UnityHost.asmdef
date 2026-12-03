@@ -1,0 +1,5 @@
+{
+    "name": "BattleScale.UnityHost",
+    "references": ["BattleScale.Simulation", "Unity.Mathematics", "Unity.InputSystem"],
+    "autoReferenced": false
+}

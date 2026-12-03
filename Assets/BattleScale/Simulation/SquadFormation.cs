@@ -1,0 +1,43 @@
+using Unity.Mathematics;
+
+namespace BattleScale.Simulation
+{
+    public readonly struct SquadSpawn
+    {
+        public readonly int Team;
+        public readonly float2 Center;
+        public readonly int MemberCount;
+        public readonly int Columns;
+        public readonly float Spacing;
+
+        public SquadSpawn(int team, float2 center, int memberCount, int columns, float spacing)
+        {
+            Team = team;
+            Center = center;
+            MemberCount = memberCount;
+            Columns = columns;
+            Spacing = spacing;
+        }
+
+        internal float2 OffsetAt(int memberIndex)
+        {
+            int rows = (MemberCount - 1) / Columns + 1;
+            int row = memberIndex / Columns;
+            int rowWidth = math.min(Columns, MemberCount - row * Columns);
+            return new float2(memberIndex % Columns - (rowWidth - 1) * 0.5f,
+                row - (rows - 1) * 0.5f) * Spacing;
+        }
+    }
+
+    internal readonly struct FormationSlot
+    {
+        public readonly int Squad;
+        public readonly float2 Offset;
+
+        public FormationSlot(int squad, float2 offset)
+        {
+            Squad = squad;
+            Offset = offset;
+        }
+    }
+}

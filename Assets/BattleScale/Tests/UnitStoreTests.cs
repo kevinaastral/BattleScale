@@ -26,13 +26,17 @@ namespace BattleScale.Tests
             using var store = new UnitStore(3);
             store.TryCreate(default, default, out var first);
             store.TryCreate(default, default, out var middle);
-            store.TryCreate(new float2(5, 6), new float2(7, 8), out var last);
+            store.TryCreate(new float2(4, 6), default, out var last, new FormationSlot(2, new float2(3, 4)));
+            store.CommitMotion(2, new float2(5, 6), new float2(7, 8));
 
             Assert.That(store.TryRemove(middle), Is.True);
             Assert.That(store.TryGetRow(last, out int row), Is.True);
             Assert.That(row, Is.EqualTo(1));
             Assert.That(store.Positions[row], Is.EqualTo(new float2(5, 6)));
+            Assert.That(store.PreviousPositions[row], Is.EqualTo(new float2(4, 6)));
             Assert.That(store.Velocities[row], Is.EqualTo(new float2(7, 8)));
+            Assert.That(store.Formations[row].Squad, Is.EqualTo(2));
+            Assert.That(store.Formations[row].Offset, Is.EqualTo(new float2(3, 4)));
             Assert.That(store.Positions.Length, Is.EqualTo(2));
 
             Assert.That(store.TryCreate(default, default, out var replacement), Is.True);

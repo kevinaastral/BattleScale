@@ -15,12 +15,16 @@ namespace BattleScale.Simulation
         private NativeArray<Slot> slots;
         // The prefix contains live slots. The suffix doubles as the free list.
         private NativeArray<int> slotByRow;
+        private NativeArray<float2> previousPositions;
         private NativeArray<float2> positions;
         private NativeArray<float2> velocities;
+        private NativeArray<FormationSlot> formations;
 
         public int Count { get; private set; }
+        public NativeArray<float2>.ReadOnly PreviousPositions => previousPositions.GetSubArray(0, Count).AsReadOnly();
         public NativeArray<float2>.ReadOnly Positions => positions.GetSubArray(0, Count).AsReadOnly();
         public NativeArray<float2>.ReadOnly Velocities => velocities.GetSubArray(0, Count).AsReadOnly();
+        public NativeArray<FormationSlot>.ReadOnly Formations => formations.GetSubArray(0, Count).AsReadOnly();
 
         public UnitStore(int capacity)
         {
@@ -31,8 +35,10 @@ namespace BattleScale.Simulation
             {
                 slots = new NativeArray<Slot>(capacity, Allocator.Persistent);
                 slotByRow = new NativeArray<int>(capacity, Allocator.Persistent);
+                previousPositions = new NativeArray<float2>(capacity, Allocator.Persistent);
                 positions = new NativeArray<float2>(capacity, Allocator.Persistent);
                 velocities = new NativeArray<float2>(capacity, Allocator.Persistent);
+                formations = new NativeArray<FormationSlot>(capacity, Allocator.Persistent);
                 for (int i = 0; i < capacity; i++)
                 {
                     slots[i] = new Slot { Row = i, Generation = 1 };
@@ -46,7 +52,7 @@ namespace BattleScale.Simulation
             }
         }
 
-        public bool TryCreate(float2 position, float2 velocity, out EntityId entity)
+        public bool TryCreate(float2 position, float2 velocity, out EntityId entity, FormationSlot formation = default)
         {
             ThrowIfDisposed();
             if (Count == slots.Length)
@@ -56,8 +62,10 @@ namespace BattleScale.Simulation
             }
 
             int slot = slotByRow[Count];
+            previousPositions[Count] = position;
             positions[Count] = position;
             velocities[Count] = velocity;
+            formations[Count] = formation;
             entity = new EntityId(slot, slots[slot].Generation);
             Count++;
             return true;
@@ -94,14 +102,23 @@ namespace BattleScale.Simulation
                 moved.Row = row;
                 slots[movedId] = moved;
                 slotByRow[row] = movedId;
+                previousPositions[row] = previousPositions[last];
                 positions[row] = positions[last];
                 velocities[row] = velocities[last];
+                formations[row] = formations[last];
             }
 
             slots[entity.Slot] = freed;
             slotByRow[last] = entity.Slot;
             Count = last;
             return true;
+        }
+
+        public void CommitMotion(int row, float2 position, float2 velocity)
+        {
+            previousPositions[row] = positions[row];
+            positions[row] = position;
+            velocities[row] = velocity;
         }
 
         private void ThrowIfDisposed()
@@ -112,8 +129,10 @@ namespace BattleScale.Simulation
 
         public void Dispose()
         {
+            if (formations.IsCreated) formations.Dispose();
             if (velocities.IsCreated) velocities.Dispose();
             if (positions.IsCreated) positions.Dispose();
+            if (previousPositions.IsCreated) previousPositions.Dispose();
             if (slotByRow.IsCreated) slotByRow.Dispose();
             if (slots.IsCreated) slots.Dispose();
             Count = 0;

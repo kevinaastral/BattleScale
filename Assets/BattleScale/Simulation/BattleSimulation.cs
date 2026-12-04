@@ -350,7 +350,7 @@ namespace BattleScale.Simulation
             float2 min = math.min(start, next) - extent;
             float2 max = math.max(start, next) + extent;
             float2 ownerExtent = definitions[passageOwner].HalfExtents;
-            if (passages[passageOwner].IntersectsRemainingCorridor(min - ownerExtent, max + ownerExtent))
+            if (passages[passageOwner].IntersectsPassageLane(min - ownerExtent, max + ownerExtent))
                 return false;
 
             for (int other = 0; other < squads.Length; other++)

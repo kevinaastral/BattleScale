@@ -1,0 +1,342 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="43" result="Passed" total="43" passed="43" failed="0" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-04 07:04:51Z" end-time="2026-12-04 07:05:02Z" duration="10.8652971">
+  <test-suite type="TestSuite" id="1000" name="BattleScale" fullname="BattleScale" runstate="Runnable" testcasecount="43" result="Passed" start-time="2026-12-04 07:04:51Z" end-time="2026-12-04 07:05:02Z" duration="10.865297" total="43" passed="43" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="EditMode" />
+    </properties>
+    <test-suite type="Assembly" id="1057" name="BattleScale.Tests.dll" fullname="D:/Resume/Demo/BattleScale/Builds/GateVerification/Project/Library/ScriptAssemblies/BattleScale.Tests.dll" runstate="Runnable" testcasecount="43" result="Passed" start-time="2026-12-04 07:04:51Z" end-time="2026-12-04 07:05:02Z" duration="10.819937" total="43" passed="43" failed="0" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="7712" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="EditMode" />
+        <property name="EditorOnly" value="True" />
+      </properties>
+      <test-suite type="TestSuite" id="1058" name="BattleScale" fullname="BattleScale" runstate="Runnable" testcasecount="43" result="Passed" start-time="2026-12-04 07:04:51Z" end-time="2026-12-04 07:05:02Z" duration="10.819549" total="43" passed="43" failed="0" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <test-suite type="TestSuite" id="1059" name="Tests" fullname="BattleScale.Tests" runstate="Runnable" testcasecount="43" result="Passed" start-time="2026-12-04 07:04:51Z" end-time="2026-12-04 07:05:02Z" duration="10.819225" total="43" passed="43" failed="0" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <test-suite type="TestFixture" id="1001" name="BattleCombatTests" fullname="BattleScale.Tests.BattleCombatTests" classname="BattleScale.Tests.BattleCombatTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-12-04 07:04:46Z" end-time="2026-12-04 07:04:47Z" duration="0.084818" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1003" name="ArchersApproachTheirRangeBeforeFiringAndRespectCooldown" fullname="BattleScale.Tests.BattleCombatTests.ArchersApproachTheirRangeBeforeFiringAndRespectCooldown" methodname="ArchersApproachTheirRangeBeforeFiringAndRespectCooldown" classname="BattleScale.Tests.BattleCombatTests" runstate="Runnable" seed="453712185" result="Passed" start-time="2026-12-04 07:04:47Z" end-time="2026-12-04 07:04:47Z" duration="0.051558" asserts="0">
+              <properties />
+            </test-case>
+            <test-case id="1007" name="CompletedMoveOrderEnablesAutomaticEngagement" fullname="BattleScale.Tests.BattleCombatTests.CompletedMoveOrderEnablesAutomaticEngagement" methodname="CompletedMoveOrderEnablesAutomaticEngagement" classname="BattleScale.Tests.BattleCombatTests" runstate="Runnable" seed="494309208" result="Passed" start-time="2026-12-04 07:04:47Z" end-time="2026-12-04 07:04:47Z" duration="0.003185" asserts="0">
+              <properties />
+            </test-case>
+            <test-case id="1005" name="FocusFireReacquiresAfterTheSelectedEntityDies" fullname="BattleScale.Tests.BattleCombatTests.FocusFireReacquiresAfterTheSelectedEntityDies" methodname="FocusFireReacquiresAfterTheSelectedEntityDies" classname="BattleScale.Tests.BattleCombatTests" runstate="Runnable" seed="1851561941" result="Passed" start-time="2026-12-04 07:04:47Z" end-time="2026-12-04 07:04:47Z" duration="0.004482" asserts="0">
+              <properties />
+            </test-case>
+            <test-case id="1002" name="InfantryUsesMeleeRangeAndTheConfiguredCooldown" fullname="BattleScale.Tests.BattleCombatTests.InfantryUsesMeleeRangeAndTheConfiguredCooldown" methodname="InfantryUsesMeleeRangeAndTheConfiguredCooldown" classname="BattleScale.Tests.BattleCombatTests" runstate="Runnable" seed="734457545" result="Passed" start-time="2026-12-04 07:04:47Z" end-time="2026-12-04 07:04:47Z" duration="0.002007" asserts="0">
+              <properties />
+            </test-case>
+            <test-case id="1004" name="MutualLethalHitsResolveTogetherAsADraw" fullname="BattleScale.Tests.BattleCombatTests.MutualLethalHitsResolveTogetherAsADraw" methodname="MutualLethalHitsResolveTogetherAsADraw" classname="BattleScale.Tests.BattleCombatTests" runstate="Runnable" seed="1237228019" result="Passed" start-time="2026-12-04 07:04:47Z" end-time="2026-12-04 07:04:47Z" duration="0.003399" asserts="0">
+              <properties />
+            </test-case>
+            <test-case id="1006" name="OverwhelmingArmyEndsTheBattleAndReportsTheWinner" fullname="BattleScale.Tests.BattleCombatTests.OverwhelmingArmyEndsTheBattleAndReportsTheWinner" methodname="OverwhelmingArmyEndsTheBattleAndReportsTheWinner" classname="BattleScale.Tests.BattleCombatTests" runstate="Runnable" seed="904615248" result="Passed" start-time="2026-12-04 07:04:47Z" end-time="2026-12-04 07:04:47Z" duration="0.004365" asserts="0">
+              <properties />
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1011" name="BattlefieldSceneTests" fullname="BattleScale.Tests.BattlefieldSceneTests" classname="BattleScale.Tests.BattlefieldSceneTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-04 07:04:51Z" end-time="2026-12-04 07:04:53Z" duration="2.461602" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1012" name="SceneSpawnsTeamsAndProcessesPausedMoveWithOneStep" fullname="BattleScale.Tests.BattlefieldSceneTests.SceneSpawnsTeamsAndProcessesPausedMoveWithOneStep" methodname="SceneSpawnsTeamsAndProcessesPausedMoveWithOneStep" classname="BattleScale.Tests.BattlefieldSceneTests" runstate="Runnable" seed="565672594" result="Passed" start-time="2026-12-04 07:04:47Z" end-time="2026-12-04 07:04:53Z" duration="6.581992" asserts="0">
+              <properties>
+                <property name="_JOINTYPE" value="UnityCombinatorial" />
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[West entered at 38 and reformed at 1083. East waited at x=27.4278 before entering at 1084 and reforming at 1890.
+]]></output>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1008" name="BattleSimulationTests" fullname="BattleScale.Tests.BattleSimulationTests" classname="BattleScale.Tests.BattleSimulationTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:04:53Z" duration="0.003572" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1010" name="LastAcceptedOrderInTheTickWins" fullname="BattleScale.Tests.BattleSimulationTests.LastAcceptedOrderInTheTickWins" methodname="LastAcceptedOrderInTheTickWins" classname="BattleScale.Tests.BattleSimulationTests" runstate="Runnable" seed="607643353" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:04:53Z" duration="0.001561" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1009" name="MoveStartsAtTickBoundaryAndCarriesEachSlotToTheDestination" fullname="BattleScale.Tests.BattleSimulationTests.MoveStartsAtTickBoundaryAndCarriesEachSlotToTheDestination" methodname="MoveStartsAtTickBoundaryAndCarriesEachSlotToTheDestination" classname="BattleScale.Tests.BattleSimulationTests" runstate="Runnable" seed="1909372439" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:04:53Z" duration="0.001255" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1013" name="CrowdTrafficTests" fullname="BattleScale.Tests.CrowdTrafficTests" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" testcasecount="18" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:05:00Z" duration="7.155457" total="18" passed="18" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-suite type="ParameterizedMethod" id="1019" name="CrossingSquadsCompleteInOpenGround" fullname="BattleScale.Tests.CrowdTrafficTests.CrossingSquadsCompleteInOpenGround" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" testcasecount="5" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:04:53Z" duration="0.214477" total="5" passed="5" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1014" name="CrossingSquadsCompleteInOpenGround(0.0f)" fullname="BattleScale.Tests.CrowdTrafficTests.CrossingSquadsCompleteInOpenGround(0.0f)" methodname="CrossingSquadsCompleteInOpenGround" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="1037322851" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:04:53Z" duration="0.049209" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Arrival ticks 139 and 154.
+]]></output>
+              </test-case>
+              <test-case id="1015" name="CrossingSquadsCompleteInOpenGround(0.3f)" fullname="BattleScale.Tests.CrowdTrafficTests.CrossingSquadsCompleteInOpenGround(0.3f)" methodname="CrossingSquadsCompleteInOpenGround" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="1073143714" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:04:53Z" duration="0.041359" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Arrival ticks 130 and 145.
+]]></output>
+              </test-case>
+              <test-case id="1016" name="CrossingSquadsCompleteInOpenGround(-0.3f)" fullname="BattleScale.Tests.CrowdTrafficTests.CrossingSquadsCompleteInOpenGround(-0.3f)" methodname="CrossingSquadsCompleteInOpenGround" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="97432995" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:04:53Z" duration="0.043163" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Arrival ticks 135 and 157.
+]]></output>
+              </test-case>
+              <test-case id="1017" name="CrossingSquadsCompleteInOpenGround(1.2f)" fullname="BattleScale.Tests.CrowdTrafficTests.CrossingSquadsCompleteInOpenGround(1.2f)" methodname="CrossingSquadsCompleteInOpenGround" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="1963433491" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:04:53Z" duration="0.043115" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Arrival ticks 157 and 158.
+]]></output>
+              </test-case>
+              <test-case id="1018" name="CrossingSquadsCompleteInOpenGround(-1.2f)" fullname="BattleScale.Tests.CrowdTrafficTests.CrossingSquadsCompleteInOpenGround(-1.2f)" methodname="CrossingSquadsCompleteInOpenGround" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="1767938764" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:04:53Z" duration="0.036752" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Arrival ticks 134 and 127.
+]]></output>
+              </test-case>
+            </test-suite>
+            <test-suite type="ParameterizedMethod" id="1035" name="MovesThroughGapsOrAroundADenseForeignFormation" fullname="BattleScale.Tests.CrowdTrafficTests.MovesThroughGapsOrAroundADenseForeignFormation" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:04:53Z" duration="0.006904" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1033" name="MovesThroughGapsOrAroundADenseForeignFormation(2.5f,True)" fullname="BattleScale.Tests.CrowdTrafficTests.MovesThroughGapsOrAroundADenseForeignFormation(2.5f,True)" methodname="MovesThroughGapsOrAroundADenseForeignFormation" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="224652981" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:04:53Z" duration="0.003388" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1034" name="MovesThroughGapsOrAroundADenseForeignFormation(1.0f,False)" fullname="BattleScale.Tests.CrowdTrafficTests.MovesThroughGapsOrAroundADenseForeignFormation(1.0f,False)" methodname="MovesThroughGapsOrAroundADenseForeignFormation" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="1180610571" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:04:53Z" duration="0.002948" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-case id="1031" name="OccupiedFormationDestinationReceivesExplicitFeedback" fullname="BattleScale.Tests.CrowdTrafficTests.OccupiedFormationDestinationReceivesExplicitFeedback" methodname="OccupiedFormationDestinationReceivesExplicitFeedback" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="1583780675" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:04:53Z" duration="0.000623" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-suite type="ParameterizedMethod" id="1029" name="OpposingHundredUnitSquadsClearTheGateInTheThousandUnitLayout" fullname="BattleScale.Tests.CrowdTrafficTests.OpposingHundredUnitSquadsClearTheGateInTheThousandUnitLayout" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:05:00Z" duration="6.380227" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1027" name="OpposingHundredUnitSquadsClearTheGateInTheThousandUnitLayout(0)" fullname="BattleScale.Tests.CrowdTrafficTests.OpposingHundredUnitSquadsClearTheGateInTheThousandUnitLayout(0)" methodname="OpposingHundredUnitSquadsClearTheGateInTheThousandUnitLayout" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="1802144472" result="Passed" start-time="2026-12-04 07:04:53Z" end-time="2026-12-04 07:04:57Z" duration="3.281390" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Arrival ticks 1083 and 1890.
+]]></output>
+              </test-case>
+              <test-case id="1028" name="OpposingHundredUnitSquadsClearTheGateInTheThousandUnitLayout(-1)" fullname="BattleScale.Tests.CrowdTrafficTests.OpposingHundredUnitSquadsClearTheGateInTheThousandUnitLayout(-1)" methodname="OpposingHundredUnitSquadsClearTheGateInTheThousandUnitLayout" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="1581004840" result="Passed" start-time="2026-12-04 07:04:57Z" end-time="2026-12-04 07:05:00Z" duration="3.098421" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Arrival ticks 1781 and 805.
+]]></output>
+              </test-case>
+            </test-suite>
+            <test-case id="1030" name="QueuedOpposingSquadAdvancesInForecourtWhileGateIsOwned" fullname="BattleScale.Tests.CrowdTrafficTests.QueuedOpposingSquadAdvancesInForecourtWhileGateIsOwned" methodname="QueuedOpposingSquadAdvancesInForecourtWhileGateIsOwned" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="885152555" result="Passed" start-time="2026-12-04 07:05:00Z" end-time="2026-12-04 07:05:00Z" duration="0.008357" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-suite type="ParameterizedMethod" id="1026" name="TwoSquadsClearTheGate" fullname="BattleScale.Tests.CrowdTrafficTests.TwoSquadsClearTheGate" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" testcasecount="6" result="Passed" start-time="2026-12-04 07:05:00Z" end-time="2026-12-04 07:05:00Z" duration="0.543000" total="6" passed="6" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1020" name="TwoSquadsClearTheGate(False,0)" fullname="BattleScale.Tests.CrowdTrafficTests.TwoSquadsClearTheGate(False,0)" methodname="TwoSquadsClearTheGate" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="210962294" result="Passed" start-time="2026-12-04 07:05:00Z" end-time="2026-12-04 07:05:00Z" duration="0.086684" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Arrival ticks 272 and 541.
+]]></output>
+              </test-case>
+              <test-case id="1021" name="TwoSquadsClearTheGate(False,8)" fullname="BattleScale.Tests.CrowdTrafficTests.TwoSquadsClearTheGate(False,8)" methodname="TwoSquadsClearTheGate" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="569808411" result="Passed" start-time="2026-12-04 07:05:00Z" end-time="2026-12-04 07:05:00Z" duration="0.087111" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Arrival ticks 272 and 541.
+]]></output>
+              </test-case>
+              <test-case id="1022" name="TwoSquadsClearTheGate(True,0)" fullname="BattleScale.Tests.CrowdTrafficTests.TwoSquadsClearTheGate(True,0)" methodname="TwoSquadsClearTheGate" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="1251495171" result="Passed" start-time="2026-12-04 07:05:00Z" end-time="2026-12-04 07:05:00Z" duration="0.097667" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Arrival ticks 356 and 592.
+]]></output>
+              </test-case>
+              <test-case id="1023" name="TwoSquadsClearTheGate(True,12)" fullname="BattleScale.Tests.CrowdTrafficTests.TwoSquadsClearTheGate(True,12)" methodname="TwoSquadsClearTheGate" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="1611542007" result="Passed" start-time="2026-12-04 07:05:00Z" end-time="2026-12-04 07:05:00Z" duration="0.092542" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Arrival ticks 351 and 587.
+]]></output>
+              </test-case>
+              <test-case id="1024" name="TwoSquadsClearTheGate(False,20)" fullname="BattleScale.Tests.CrowdTrafficTests.TwoSquadsClearTheGate(False,20)" methodname="TwoSquadsClearTheGate" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="1407388354" result="Passed" start-time="2026-12-04 07:05:00Z" end-time="2026-12-04 07:05:00Z" duration="0.087765" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Arrival ticks 272 and 541.
+]]></output>
+              </test-case>
+              <test-case id="1025" name="TwoSquadsClearTheGate(True,24)" fullname="BattleScale.Tests.CrowdTrafficTests.TwoSquadsClearTheGate(True,24)" methodname="TwoSquadsClearTheGate" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="930210027" result="Passed" start-time="2026-12-04 07:05:00Z" end-time="2026-12-04 07:05:00Z" duration="0.090060" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Arrival ticks 320 and 556.
+]]></output>
+              </test-case>
+            </test-suite>
+            <test-case id="1032" name="WallCornerClipsDiagonalMotionAndAllowsTheNextStep" fullname="BattleScale.Tests.CrowdTrafficTests.WallCornerClipsDiagonalMotionAndAllowsTheNextStep" methodname="WallCornerClipsDiagonalMotionAndAllowsTheNextStep" classname="BattleScale.Tests.CrowdTrafficTests" runstate="Runnable" seed="2135098934" result="Passed" start-time="2026-12-04 07:05:00Z" end-time="2026-12-04 07:05:00Z" duration="0.000733" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1036" name="SquadNavigationTests" fullname="BattleScale.Tests.SquadNavigationTests" classname="BattleScale.Tests.SquadNavigationTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-04 07:05:00Z" end-time="2026-12-04 07:05:01Z" duration="1.129662" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1037" name="AFullSquadSharesOneRouteThroughTheGateAndReforms" fullname="BattleScale.Tests.SquadNavigationTests.AFullSquadSharesOneRouteThroughTheGateAndReforms" methodname="AFullSquadSharesOneRouteThroughTheGateAndReforms" classname="BattleScale.Tests.SquadNavigationTests" runstate="Runnable" seed="1205839428" result="Passed" start-time="2026-12-04 07:05:00Z" end-time="2026-12-04 07:05:01Z" duration="1.126900" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[100 units reformed after 930 ticks.
+]]></output>
+            </test-case>
+            <test-case id="1038" name="BlockedAndDisconnectedOrdersPreservePreviousMovement" fullname="BattleScale.Tests.SquadNavigationTests.BlockedAndDisconnectedOrdersPreservePreviousMovement" methodname="BlockedAndDisconnectedOrdersPreservePreviousMovement" classname="BattleScale.Tests.SquadNavigationTests" runstate="Runnable" seed="980761040" result="Passed" start-time="2026-12-04 07:05:01Z" end-time="2026-12-04 07:05:01Z" duration="0.001754" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1039" name="UnitAvoidanceTests" fullname="BattleScale.Tests.UnitAvoidanceTests" classname="BattleScale.Tests.UnitAvoidanceTests" runstate="Runnable" testcasecount="3" result="Passed" start-time="2026-12-04 07:05:01Z" end-time="2026-12-04 07:05:01Z" duration="0.005074" total="3" passed="3" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1042" name="HeadOnAgentsPassWithoutSwappingThroughEachOther" fullname="BattleScale.Tests.UnitAvoidanceTests.HeadOnAgentsPassWithoutSwappingThroughEachOther" methodname="HeadOnAgentsPassWithoutSwappingThroughEachOther" classname="BattleScale.Tests.UnitAvoidanceTests" runstate="Runnable" seed="840726593" result="Passed" start-time="2026-12-04 07:05:01Z" end-time="2026-12-04 07:05:01Z" duration="0.003315" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1041" name="OrcaProjectsOntoTheVelocityObstacleLegWhenAlreadyClosing" fullname="BattleScale.Tests.UnitAvoidanceTests.OrcaProjectsOntoTheVelocityObstacleLegWhenAlreadyClosing" methodname="OrcaProjectsOntoTheVelocityObstacleLegWhenAlreadyClosing" classname="BattleScale.Tests.UnitAvoidanceTests" runstate="Runnable" seed="555696892" result="Passed" start-time="2026-12-04 07:05:01Z" end-time="2026-12-04 07:05:01Z" duration="0.000450" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1040" name="OrcaSplitsTheCutoffCorrectionInHalf" fullname="BattleScale.Tests.UnitAvoidanceTests.OrcaSplitsTheCutoffCorrectionInHalf" methodname="OrcaSplitsTheCutoffCorrectionInHalf" classname="BattleScale.Tests.UnitAvoidanceTests" runstate="Runnable" seed="1998511247" result="Passed" start-time="2026-12-04 07:05:01Z" end-time="2026-12-04 07:05:01Z" duration="0.000463" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1043" name="UnitSpatialGridTests" fullname="BattleScale.Tests.UnitSpatialGridTests" classname="BattleScale.Tests.UnitSpatialGridTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-12-04 07:05:01Z" end-time="2026-12-04 07:05:02Z" duration="0.049074" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1049" name="ClosedRadiusIncludesDuplicatesAndCrossesCellEdges" fullname="BattleScale.Tests.UnitSpatialGridTests.ClosedRadiusIncludesDuplicatesAndCrossesCellEdges" methodname="ClosedRadiusIncludesDuplicatesAndCrossesCellEdges" classname="BattleScale.Tests.UnitSpatialGridTests" runstate="Runnable" seed="197884185" result="Passed" start-time="2026-12-04 07:05:01Z" end-time="2026-12-04 07:05:01Z" duration="0.002389" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1051" name="FramePublishesGridForCommittedPositionsAndTracksInspectedUnit" fullname="BattleScale.Tests.UnitSpatialGridTests.FramePublishesGridForCommittedPositionsAndTracksInspectedUnit" methodname="FramePublishesGridForCommittedPositionsAndTracksInspectedUnit" classname="BattleScale.Tests.UnitSpatialGridTests" runstate="Runnable" seed="196270216" result="Passed" start-time="2026-12-04 07:05:01Z" end-time="2026-12-04 07:05:01Z" duration="0.001011" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-suite type="ParameterizedMethod" id="1048" name="RandomQueriesMatchFullScan" fullname="BattleScale.Tests.UnitSpatialGridTests.RandomQueriesMatchFullScan" classname="BattleScale.Tests.UnitSpatialGridTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-12-04 07:05:01Z" end-time="2026-12-04 07:05:02Z" duration="0.043086" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1044" name="RandomQueriesMatchFullScan(1)" fullname="BattleScale.Tests.UnitSpatialGridTests.RandomQueriesMatchFullScan(1)" methodname="RandomQueriesMatchFullScan" classname="BattleScale.Tests.UnitSpatialGridTests" runstate="Runnable" seed="1458011775" result="Passed" start-time="2026-12-04 07:05:01Z" end-time="2026-12-04 07:05:01Z" duration="0.013941" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[1 m grid: 2502 candidates in 128 queries, 0.200 ms mean rebuild
+]]></output>
+              </test-case>
+              <test-case id="1045" name="RandomQueriesMatchFullScan(2)" fullname="BattleScale.Tests.UnitSpatialGridTests.RandomQueriesMatchFullScan(2)" methodname="RandomQueriesMatchFullScan" classname="BattleScale.Tests.UnitSpatialGridTests" runstate="Runnable" seed="497464764" result="Passed" start-time="2026-12-04 07:05:01Z" end-time="2026-12-04 07:05:01Z" duration="0.010178" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[2 m grid: 2829 candidates in 128 queries, 0.139 ms mean rebuild
+]]></output>
+              </test-case>
+              <test-case id="1046" name="RandomQueriesMatchFullScan(4)" fullname="BattleScale.Tests.UnitSpatialGridTests.RandomQueriesMatchFullScan(4)" methodname="RandomQueriesMatchFullScan" classname="BattleScale.Tests.UnitSpatialGridTests" runstate="Runnable" seed="118598805" result="Passed" start-time="2026-12-04 07:05:01Z" end-time="2026-12-04 07:05:02Z" duration="0.009429" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[4 m grid: 3567 candidates in 128 queries, 0.125 ms mean rebuild
+]]></output>
+              </test-case>
+              <test-case id="1047" name="RandomQueriesMatchFullScan(8)" fullname="BattleScale.Tests.UnitSpatialGridTests.RandomQueriesMatchFullScan(8)" methodname="RandomQueriesMatchFullScan" classname="BattleScale.Tests.UnitSpatialGridTests" runstate="Runnable" seed="1881040425" result="Passed" start-time="2026-12-04 07:05:02Z" end-time="2026-12-04 07:05:02Z" duration="0.008876" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[8 m grid: 5256 candidates in 128 queries, 0.121 ms mean rebuild
+]]></output>
+              </test-case>
+            </test-suite>
+            <test-case id="1050" name="RebuildUsesRowsAfterSwapBackAndHandlesEmptySnapshot" fullname="BattleScale.Tests.UnitSpatialGridTests.RebuildUsesRowsAfterSwapBackAndHandlesEmptySnapshot" methodname="RebuildUsesRowsAfterSwapBackAndHandlesEmptySnapshot" classname="BattleScale.Tests.UnitSpatialGridTests" runstate="Runnable" seed="2075221642" result="Passed" start-time="2026-12-04 07:05:02Z" end-time="2026-12-04 07:05:02Z" duration="0.001650" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+          </test-suite>
+          <test-suite type="TestFixture" id="1052" name="UnitStoreTests" fullname="BattleScale.Tests.UnitStoreTests" classname="BattleScale.Tests.UnitStoreTests" runstate="Runnable" testcasecount="4" result="Passed" start-time="2026-12-04 07:05:02Z" end-time="2026-12-04 07:05:02Z" duration="0.006367" total="4" passed="4" failed="0" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <test-case id="1056" name="DisposeIsRepeatableAndClosesTheStore" fullname="BattleScale.Tests.UnitStoreTests.DisposeIsRepeatableAndClosesTheStore" methodname="DisposeIsRepeatableAndClosesTheStore" classname="BattleScale.Tests.UnitStoreTests" runstate="Runnable" seed="1312659037" result="Passed" start-time="2026-12-04 07:05:02Z" end-time="2026-12-04 07:05:02Z" duration="0.001008" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1053" name="FullStorePreservesExistingData" fullname="BattleScale.Tests.UnitStoreTests.FullStorePreservesExistingData" methodname="FullStorePreservesExistingData" classname="BattleScale.Tests.UnitStoreTests" runstate="Runnable" seed="2115201559" result="Passed" start-time="2026-12-04 07:05:02Z" end-time="2026-12-04 07:05:02Z" duration="0.000588" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1055" name="PendingRemovalsResolveHandlesAfterEarlierMoves" fullname="BattleScale.Tests.UnitStoreTests.PendingRemovalsResolveHandlesAfterEarlierMoves" methodname="PendingRemovalsResolveHandlesAfterEarlierMoves" classname="BattleScale.Tests.UnitStoreTests" runstate="Runnable" seed="2111254435" result="Passed" start-time="2026-12-04 07:05:02Z" end-time="2026-12-04 07:05:02Z" duration="0.000332" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+            </test-case>
+            <test-case id="1054" name="RemovingMiddleRowMovesEveryColumnAndReusesSlotWithNewGeneration" fullname="BattleScale.Tests.UnitStoreTests.RemovingMiddleRowMovesEveryColumnAndReusesSlotWithNewGeneration" methodname="RemovingMiddleRowMovesEveryColumnAndReusesSlotWithNewGeneration" classname="BattleScale.Tests.UnitStoreTests" runstate="Runnable" seed="1041602812" result="Passed" start-time="2026-12-04 07:05:02Z" end-time="2026-12-04 07:05:02Z" duration="0.003528" asserts="0">
+              <properties>
+                <property name="retryIteration" value="0" />
+                <property name="repeatIteration" value="0" />
+              </properties>
+              <output><![CDATA[Saving results to: C:/Users/Noc/AppData/LocalLow/DefaultCompany/BattleScale\TestResults.xml
+]]></output>
+            </test-case>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

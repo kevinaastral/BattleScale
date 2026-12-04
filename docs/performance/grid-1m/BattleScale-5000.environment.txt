@@ -1,0 +1,12 @@
+﻿Unity: 6000.5.11f1
+Build: 5ae9aad6d7db42308f0bcf75a61caeab
+OS: Windows 11  (10.0.26300)
+CPU: 12th Gen Intel(R) Core(TM) i5-12600KF (16 logical processors)
+RAM MB: 32581
+Graphics: Null
+Units: 5000
+Warmup ticks: 100
+Sample ticks: 300
+Scenario: two equal opposing formations alternate 10 m lateral march orders every 100 ticks; no combat, fixed population.
+QueryCandidates counts ORCA neighborhood and combat target scan candidates per Tick.
+Raw data: BattleScale-5000.csv

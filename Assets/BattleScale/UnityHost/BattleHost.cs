@@ -54,6 +54,7 @@ namespace BattleScale.UnityHost
         private float recordingEnd;
         private float recordingQuitAt;
         private float nextCapture;
+        private float recordingSpeed = 1f;
         private int recordedFrames;
 
         internal bool Paused { get; private set; }
@@ -83,6 +84,7 @@ namespace BattleScale.UnityHost
             StartBattleDemo();
             recording = true;
             recordingEnd = Time.unscaledTime + float.Parse(CommandArgument(args, "-recordSeconds") ?? "10");
+            recordingSpeed = Mathf.Max(1f, float.Parse(CommandArgument(args, "-recordSpeed") ?? "1"));
             Application.targetFrameRate = 60;
             Application.runInBackground = true;
         }
@@ -174,7 +176,7 @@ namespace BattleScale.UnityHost
             if (Paused)
                 return;
 
-            elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.2f);
+            elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.2f) * (recording ? recordingSpeed : 1f);
             while (elapsed >= BattleSimulation.TickSeconds)
             {
                 simulation.Step();

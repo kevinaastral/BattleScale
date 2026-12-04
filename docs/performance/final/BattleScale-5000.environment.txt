@@ -1,6 +1,5 @@
 ﻿Unity: 6000.5.11f1
-Build: b49ab074f3e54474bd4979fd8bb6761e
-Source revision: 27d901f7be4a9314be64e80455eb809003a0ef5d
+Build: 5057dfc1c3aa42b2bff9f2a62e3dc68d
 OS: Windows 11  (10.0.26300)
 CPU: 12th Gen Intel(R) Core(TM) i5-12600KF (16 logical processors)
 RAM MB: 32581
@@ -11,3 +10,4 @@ Sample ticks: 300
 Scenario: two equal opposing formations alternate 10 m lateral march orders every 100 ticks; no combat, fixed population.
 QueryCandidates counts ORCA neighborhood and combat target scan candidates per Tick.
 Raw data: BattleScale-5000.csv
+Source revision: b3ab05924efc4d561703fbb0fb6f55add28a77fb

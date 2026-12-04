@@ -1,10 +1,10 @@
 ﻿Units: 10000
 Warmup ticks: 100
 Sample ticks: 300
-Tick P50 (ms): 2.4840
-Tick P95 (ms): 53.0349
-Grid P50 (ms): 1.1279
-Grid P95 (ms): 1.2629
+Tick P50 (ms): 2.5104
+Tick P95 (ms): 55.1666
+Grid P50 (ms): 1.1391
+Grid P95 (ms): 1.4134
 Query candidates P50: 0
 Query candidates P95: 997625
 Managed bytes per Tick P50: 0

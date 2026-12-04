@@ -1,5 +1,0 @@
-{
-    "name": "BattleScale.Simulation",
-    "references": ["Unity.Mathematics"],
-    "autoReferenced": false
-}

@@ -1,7 +1,0 @@
-{
-    "name": "BattleScale.Tests",
-    "references": ["BattleScale.Simulation", "BattleScale.UnityHost", "Unity.Mathematics", "Unity.InputSystem"],
-    "includePlatforms": ["Editor"],
-    "optionalUnityReferences": ["TestAssemblies"],
-    "autoReferenced": false
-}

@@ -1,0 +1,21 @@
+{
+  "name": "com.kevinaastral.battlescale",
+  "version": "0.1.0",
+  "displayName": "BattleScale",
+  "description": "A data-oriented Unity simulation core for large RTS armies with an optional playable sample.",
+  "unity": "6000.5",
+  "author": {
+    "name": "Kevin Astral"
+  },
+  "dependencies": {
+    "com.unity.collections": "6.5.0",
+    "com.unity.mathematics": "1.4.0"
+  },
+  "samples": [
+    {
+      "displayName": "Battlefield Demo",
+      "description": "Playable army movement and combat sample. Requires the Input System and URP in the host project.",
+      "path": "Samples~/BattlefieldDemo"
+    }
+  ]
+}

@@ -4,7 +4,7 @@
     <properties>
       <property name="platform" value="EditMode" />
     </properties>
-    <test-suite type="Assembly" id="1057" name="BattleScale.Tests.dll" fullname="D:/Resume/Demo/BattleScale/Builds/GateVerification/Project/Library/ScriptAssemblies/BattleScale.Tests.dll" runstate="Runnable" testcasecount="43" result="Passed" start-time="2026-12-04 07:45:08Z" end-time="2026-12-04 07:45:18Z" duration="10.319753" total="43" passed="43" failed="0" inconclusive="0" skipped="0" asserts="0">
+    <test-suite type="Assembly" id="1057" name="BattleScale.Tests.dll" fullname="[local path redacted]" runstate="Runnable" testcasecount="43" result="Passed" start-time="2026-12-04 07:45:08Z" end-time="2026-12-04 07:45:18Z" duration="10.319753" total="43" passed="43" failed="0" inconclusive="0" skipped="0" asserts="0">
       <properties>
         <property name="_PID" value="8088" />
         <property name="_APPDOMAIN" value="Unity Child Domain" />
@@ -331,7 +331,7 @@
                 <property name="retryIteration" value="0" />
                 <property name="repeatIteration" value="0" />
               </properties>
-              <output><![CDATA[Saving results to: C:/Users/Noc/AppData/LocalLow/DefaultCompany/BattleScale\TestResults.xml
+              <output><![CDATA[Saving results to: [local path redacted]
 ]]></output>
             </test-case>
           </test-suite>

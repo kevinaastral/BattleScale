@@ -127,6 +127,26 @@ namespace BattleScale.Tests
                 Assert.That(secondMove.Center.x, Is.GreaterThan(-31));
                 Assert.That(secondMove.Destination.y - firstMove.Destination.y, Is.EqualTo(11).Within(0.001));
 
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.B));
+                yield return null;
+                Assert.That(host.Frame.Tick, Is.LessThanOrEqualTo(1));
+                Assert.That(host.Frame.Outcome, Is.EqualTo(BattleOutcome.Ongoing));
+                Assert.That(host.Frame.GetLivingCount(0), Is.EqualTo(500));
+                Assert.That(host.Frame.GetLivingCount(1), Is.EqualTo(500));
+                int archers = 0;
+                for (int row = 0; row < host.Frame.Positions.Length; row++)
+                    archers += host.Frame.GetUnitKind(row) == UnitKind.Archer ? 1 : 0;
+                Assert.That(archers, Is.EqualTo(400));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Space));
+                yield return null;
+                Assert.That(host.Paused, Is.True);
+                long battleTick = host.Frame.Tick;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Period));
+                yield return null;
+                Assert.That(host.Frame.Tick, Is.EqualTo(battleTick + 1));
+
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.G));
                 yield return null;
                 Assert.That(host.Frame.Tick, Is.Zero);

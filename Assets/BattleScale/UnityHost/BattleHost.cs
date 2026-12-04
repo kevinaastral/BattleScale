@@ -18,6 +18,8 @@ namespace BattleScale.UnityHost
         private const float PickRadius = 5f;
         private const int HudHeight = 126;
         private const int BatchSize = 128;
+        private const int AttackTrailCapacity = 512;
+        private const float CaptureInterval = 1f / 30f;
 
         [SerializeField] private Mesh unitMesh;
         [SerializeField] private Material[] teamMaterials;
@@ -32,12 +34,27 @@ namespace BattleScale.UnityHost
             new Matrix4x4[BatchSize]
         };
         private readonly int[] batchCounts = new int[TeamCount];
+        private readonly AttackEvent[] attackTrails = new AttackEvent[AttackTrailCapacity];
+        private readonly float[] attackExpiry = new float[AttackTrailCapacity];
+        private readonly Matrix4x4[][] attackBatches =
+        {
+            new Matrix4x4[BatchSize],
+            new Matrix4x4[BatchSize]
+        };
+        private readonly int[] attackBatchCounts = new int[TeamCount];
         private readonly List<int> selectedSquads = new List<int>(2);
         private readonly Plane ground = new Plane(Vector3.up, Vector3.zero);
         private Camera viewCamera;
         private IBattleSimulation simulation;
         private BattlefieldMap map;
         private float elapsed;
+        private int nextAttackTrail;
+        private bool recording;
+        private string recordingDirectory;
+        private float recordingEnd;
+        private float recordingQuitAt;
+        private float nextCapture;
+        private int recordedFrames;
 
         internal bool Paused { get; private set; }
         internal bool InspectingNeighbors { get; private set; }
@@ -51,26 +68,56 @@ namespace BattleScale.UnityHost
             ResetBattle();
         }
 
-        private void ResetBattle()
+        private void Start()
+        {
+            if (BattleScaleBenchmark.TryRunFromCommandLine())
+                return;
+
+            string[] args = System.Environment.GetCommandLineArgs();
+            if (System.Array.IndexOf(args, "-recordBattle") < 0)
+                return;
+
+            recordingDirectory = CommandArgument(args, "-recordFrames") ??
+                System.IO.Path.Combine(System.Environment.CurrentDirectory, "Builds", "BattleScale-frames");
+            System.IO.Directory.CreateDirectory(recordingDirectory);
+            StartBattleDemo();
+            recording = true;
+            recordingEnd = Time.unscaledTime + float.Parse(CommandArgument(args, "-recordSeconds") ?? "10");
+            Application.targetFrameRate = 60;
+            Application.runInBackground = true;
+        }
+
+        private void ResetBattle(bool battleDemo = false)
         {
             var squads = new SquadSpawn[TeamCount * SquadsPerTeam];
+            float[] ranks = { -24, -12, 0, 12, 24 };
             for (int team = 0; team < TeamCount; team++)
             {
                 for (int index = 0; index < SquadsPerTeam; index++)
                 {
-                    float2 center = new float2(team == 0 ? -31f : 31f, (index - 2) * 13f);
-                    squads[team * SquadsPerTeam + index] = new SquadSpawn(team, center, 100, Columns, 1f);
+                    float2 center = battleDemo
+                        ? new float2(team == 0 ? -16 : 16, ranks[index])
+                        : new float2(team == 0 ? -31f : 31f, (index - 2) * 13f);
+                    UnitKind kind = battleDemo && (index == 0 || index == 4) ? UnitKind.Archer : UnitKind.Infantry;
+                    squads[team * SquadsPerTeam + index] =
+                        new SquadSpawn(team, center, 100, Columns, 1f, kind);
                 }
             }
 
             elapsed = 0;
+            nextAttackTrail = 0;
+            System.Array.Clear(attackExpiry, 0, attackExpiry.Length);
             selectedSquads.Clear();
             InspectingNeighbors = false;
-            map = new BattlefieldMap(new float2(-55, -38), new float2(55, 38),
-                new BattlefieldWall(new float2(-2, -38), new float2(2, 2)),
-                new BattlefieldWall(new float2(-2, 5), new float2(2, 38)));
+            map = battleDemo
+                ? new BattlefieldMap(new float2(-55, -38), new float2(55, 38))
+                : new BattlefieldMap(new float2(-55, -38), new float2(55, 38),
+                    new BattlefieldWall(new float2(-2, -38), new float2(2, 2)),
+                    new BattlefieldWall(new float2(-2, 5), new float2(2, 38)));
             simulation?.Dispose();
             simulation = new BattleSimulation(squads, map);
+            if (battleDemo)
+                simulation.StartBattle();
         }
 
         private void StartGateDemo()
@@ -84,6 +131,12 @@ namespace BattleScale.UnityHost
             simulation.TryQueueMove(east, new float2(-17, 6));
         }
 
+        private void StartBattleDemo()
+        {
+            ResetBattle(battleDemo: true);
+            Paused = false;
+        }
+
         private void OnDisable()
         {
             simulation?.Dispose();
@@ -92,10 +145,24 @@ namespace BattleScale.UnityHost
 
         private void Update()
         {
+            if (recordingQuitAt > 0 && Time.unscaledTime >= recordingQuitAt)
+            {
+                Application.Quit();
+                return;
+            }
+            if (recording && Time.unscaledTime >= recordingEnd)
+            {
+                recording = false;
+                recordingQuitAt = Time.unscaledTime + 1;
+                return;
+            }
+
             var keyboard = Keyboard.current;
             if (keyboard != null && keyboard.nKey.wasPressedThisFrame)
                 InspectingNeighbors = !InspectingNeighbors;
-            if (keyboard != null && keyboard.gKey.wasPressedThisFrame)
+            if (keyboard != null && keyboard.bKey.wasPressedThisFrame)
+                StartBattleDemo();
+            else if (keyboard != null && keyboard.gKey.wasPressedThisFrame)
                 StartGateDemo();
             else
                 ReadPointer(keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed));
@@ -111,6 +178,7 @@ namespace BattleScale.UnityHost
             while (elapsed >= BattleSimulation.TickSeconds)
             {
                 simulation.Step();
+                CaptureAttackTrails();
                 elapsed -= BattleSimulation.TickSeconds;
             }
         }
@@ -140,8 +208,9 @@ namespace BattleScale.UnityHost
                 var squad = frame.GetSquad(frame.GetUnitSquad(row));
                 float2 position = math.lerp(frame.PreviousPositions[row], frame.Positions[row], alpha);
                 int index = batchCounts[squad.Team]++;
+                float size = frame.GetUnitKind(row) == UnitKind.Archer ? 0.58f : 0.72f;
                 batches[squad.Team][index] = Matrix4x4.TRS(
-                    new Vector3(position.x, 0.45f, position.y), Quaternion.identity, new Vector3(0.72f, 0.9f, 0.72f));
+                    new Vector3(position.x, 0.45f, position.y), Quaternion.identity, new Vector3(size, 0.9f, size));
                 if (batchCounts[squad.Team] == BatchSize)
                     DrawBatch(squad.Team);
             }
@@ -150,6 +219,8 @@ namespace BattleScale.UnityHost
                 DrawBatch(team);
             if (InspectingNeighbors && neighborhoodMaterial != null)
                 neighborhood.Draw(frame, unitMesh, neighborhoodMaterial);
+            DrawAttackTrails();
+            CaptureFrame();
         }
 
         private void DrawBatch(int team)
@@ -260,17 +331,96 @@ namespace BattleScale.UnityHost
         internal void StepWhilePaused()
         {
             if (Paused)
+            {
                 simulation.Step();
+                CaptureAttackTrails();
+            }
+        }
+
+        private void CaptureAttackTrails()
+        {
+            foreach (var attack in simulation.ReadFrame().Attacks)
+            {
+                int index = nextAttackTrail;
+                attackTrails[index] = attack;
+                attackExpiry[index] = Time.unscaledTime + 0.18f;
+                nextAttackTrail = (index + 1) % AttackTrailCapacity;
+            }
+        }
+
+        private void DrawAttackTrails()
+        {
+            float now = Time.unscaledTime;
+            for (int index = 0; index < attackTrails.Length; index++)
+            {
+                if (attackExpiry[index] <= now)
+                    continue;
+
+                AttackEvent attack = attackTrails[index];
+                float2 delta = attack.End - attack.Start;
+                float distance = math.length(delta);
+                if (distance < 0.001f)
+                    continue;
+
+                var center = (attack.Start + attack.End) * 0.5f;
+                var rotation = Quaternion.LookRotation(new Vector3(delta.x, 0, delta.y));
+                float width = attack.Kind == UnitKind.Archer ? 0.08f : 0.16f;
+                var scale = new Vector3(width, width, math.max(width, distance));
+                var matrix = Matrix4x4.TRS(new Vector3(center.x, 0.85f, center.y), rotation, scale);
+                int team = attack.Team;
+                attackBatches[team][attackBatchCounts[team]++] = matrix;
+                if (attackBatchCounts[team] == BatchSize)
+                    DrawAttackBatch(team);
+            }
+
+            for (int team = 0; team < TeamCount; team++)
+                DrawAttackBatch(team);
+        }
+
+        private void DrawAttackBatch(int team)
+        {
+            int count = attackBatchCounts[team];
+            if (count == 0)
+                return;
+
+            Graphics.RenderMeshInstanced(new RenderParams(teamMaterials[team]), unitMesh, 0,
+                attackBatches[team], count);
+            attackBatchCounts[team] = 0;
+        }
+
+        private void CaptureFrame()
+        {
+            if (!recording || Time.unscaledTime < nextCapture)
+                return;
+
+            string path = System.IO.Path.Combine(recordingDirectory, $"frame_{recordedFrames++:D5}.png");
+            ScreenCapture.CaptureScreenshot(path);
+            nextCapture = Time.unscaledTime + CaptureInterval;
+        }
+
+        private static string CommandArgument(string[] args, string name)
+        {
+            int index = System.Array.IndexOf(args, name);
+            return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
         }
 
         private void OnGUI()
         {
             var frame = Frame;
             GUI.Box(new Rect(0, 0, Screen.width, HudHeight), GUIContent.none);
-            GUI.Label(new Rect(14, 7, 620, 23), $"BattleScale  |  {frame.Positions.Length:N0} units  |  Tick {frame.Tick}");
+            string battleStatus = frame.Outcome switch
+            {
+                BattleOutcome.Ongoing => "Battle in progress",
+                BattleOutcome.Team0Wins => "Red wins",
+                BattleOutcome.Team1Wins => "Blue wins",
+                BattleOutcome.Draw => "Draw",
+                _ => "Ready"
+            };
+            GUI.Label(new Rect(14, 7, Screen.width - 28, 23),
+                $"BattleScale  |  {frame.Positions.Length:N0} units  |  Tick {frame.Tick}  |  {battleStatus}  |  Red {frame.GetLivingCount(0):N0}  ·  Blue {frame.GetLivingCount(1):N0}");
             string help = InspectingNeighbors
                 ? "Left click unit   ·   N resume squad selection"
-                : "Left click squad   ·   Shift-click second squad   ·   Right click move   ·   Space pause   ·   . step";
+                : "Left click squad   ·   Shift-click second squad   ·   Right click move   ·   Space pause   ·   . step   ·   B battle";
             GUI.Label(new Rect(14, 55, Screen.width - 28, 23), help);
             if (GUI.Button(new Rect(14, 31, 92, 22), Paused ? "Resume" : "Pause"))
                 TogglePause();
@@ -285,6 +435,11 @@ namespace BattleScale.UnityHost
             if (GUI.Button(new Rect(312, 31, 152, 22), "Reset & gate demo [G]"))
             {
                 StartGateDemo();
+                return;
+            }
+            if (GUI.Button(new Rect(474, 31, 145, 22), "Battle demo [B]"))
+            {
+                StartBattleDemo();
                 return;
             }
             if (InspectingNeighbors)

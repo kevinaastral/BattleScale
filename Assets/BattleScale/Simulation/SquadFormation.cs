@@ -2,6 +2,12 @@ using Unity.Mathematics;
 
 namespace BattleScale.Simulation
 {
+    public enum UnitKind
+    {
+        Infantry,
+        Archer
+    }
+
     public readonly struct SquadSpawn
     {
         public readonly int Team;
@@ -9,14 +15,17 @@ namespace BattleScale.Simulation
         public readonly int MemberCount;
         public readonly int Columns;
         public readonly float Spacing;
+        public readonly UnitKind Kind;
 
-        public SquadSpawn(int team, float2 center, int memberCount, int columns, float spacing)
+        public SquadSpawn(int team, float2 center, int memberCount, int columns, float spacing,
+            UnitKind kind = UnitKind.Infantry)
         {
             Team = team;
             Center = center;
             MemberCount = memberCount;
             Columns = columns;
             Spacing = spacing;
+            Kind = kind;
         }
 
         internal float2 OffsetAt(int memberIndex)

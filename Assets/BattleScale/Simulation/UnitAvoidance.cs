@@ -21,6 +21,7 @@ namespace BattleScale.Simulation
         private readonly (int Row, float Distance)[] nearest = new (int, float)[MaxNeighbors];
         private readonly OrcaVelocity.Plane[] planes;
         private int recoveryStart;
+        public long CandidatesExamined { get; private set; }
 
         public UnitAvoidance(int capacity, float maxTravel, int wallCount)
         {
@@ -60,6 +61,7 @@ namespace BattleScale.Simulation
         public void Solve(NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities,
             NativeArray<FormationSlot>.ReadOnly formations, UnitSpatialGrid grid, BattlefieldMap map)
         {
+            CandidatesExamined = 0;
             for (int row = 0; row < positions.Length; row++)
                 chosen[row] = Choose(row, positions, velocities, formations, grid, map);
 
@@ -124,9 +126,13 @@ namespace BattleScale.Simulation
                 double2 start = (double2)positions[other] - position;
                 double2 end = (double2)(positions[other] + chosen[other]) - destination;
                 if (Overlaps(start, end - start))
+                {
+                    CandidatesExamined += query.CandidatesExamined;
                     return false;
+                }
             }
 
+            CandidatesExamined += query.CandidatesExamined;
             chosen[row] = delta;
             return true;
         }
@@ -139,24 +145,10 @@ namespace BattleScale.Simulation
 
             float2 position = positions[row];
             float2 desired = preferred[row];
-            int count = 0;
-            var nearby = grid.QueryRadius(position, Diameter + 2 * maxTravel * Horizon);
-            while (nearby.MoveNext())
-            {
-                int other = nearby.Current;
-                if (other == row)
-                    continue;
-                float distance = math.distancesq(positions[other], position);
-                int index = count;
-                while (index > 0 && distance < nearest[index - 1].Distance)
-                    index--;
-                if (index == MaxNeighbors)
-                    continue;
-                count = math.min(count + 1, MaxNeighbors);
-                for (int next = count - 1; next > index; next--)
-                    nearest[next] = nearest[next - 1];
-                nearest[index] = (other, distance);
-            }
+            // Sixteen local hits are already the exact nearest sixteen within the full horizon.
+            int count = FindNearest(row, position, positions, grid, Diameter + 3 * maxTravel);
+            if (count < MaxNeighbors)
+                count = FindNearest(row, position, positions, grid, Diameter + 2 * maxTravel * Horizon);
 
             bool steerRight = false;
             int walls = map?.WriteWallConstraints(position, maxTravel, planes) ?? 0;
@@ -185,6 +177,31 @@ namespace BattleScale.Simulation
             return map == null ? solved : map.ConstrainMotion(position, position + solved);
         }
 
+        private int FindNearest(int row, float2 position, NativeArray<float2>.ReadOnly positions,
+            UnitSpatialGrid grid, float radius)
+        {
+            int count = 0;
+            var nearby = grid.QueryRadius(position, radius);
+            while (nearby.MoveNext())
+            {
+                int other = nearby.Current;
+                if (other == row)
+                    continue;
+                float distance = math.distancesq(positions[other], position);
+                int index = count;
+                while (index > 0 && distance < nearest[index - 1].Distance)
+                    index--;
+                if (index == MaxNeighbors)
+                    continue;
+                count = math.min(count + 1, MaxNeighbors);
+                for (int next = count - 1; next > index; next--)
+                    nearest[next] = nearest[next - 1];
+                nearest[index] = (other, distance);
+            }
+            CandidatesExamined += nearby.CandidatesExamined;
+            return count;
+        }
+
         private bool StopConflictingMoves(NativeArray<float2>.ReadOnly positions, UnitSpatialGrid grid)
         {
             Array.Clear(blocked, 0, positions.Length);
@@ -209,6 +226,7 @@ namespace BattleScale.Simulation
                     blocked[row] = blocked[other] = true;
                     stopped = true;
                 }
+                CandidatesExamined += nearby.CandidatesExamined;
             }
 
             return stopped;

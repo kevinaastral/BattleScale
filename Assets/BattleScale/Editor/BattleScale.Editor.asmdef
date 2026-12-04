@@ -1,0 +1,6 @@
+{
+    "name": "BattleScale.Editor",
+    "references": ["BattleScale.Simulation"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false
+}

@@ -67,6 +67,51 @@ namespace BattleScale.Tests
         }
 
         [Test]
+        public void QueuedOpposingSquadAdvancesInForecourtWhileGateIsOwned()
+        {
+            var map = new BattlefieldMap(new float2(-50, -25), new float2(50, 25),
+                new BattlefieldWall(new float2(-2, -25), new float2(2, 2)),
+                new BattlefieldWall(new float2(-2, 5), new float2(2, 25)));
+            var spawns = new[]
+            {
+                new SquadSpawn(0, new float2(-12, 3.5f), 16, 4, 1),
+                new SquadSpawn(1, new float2(40, 3.5f), 16, 4, 1)
+            };
+            using var battle = new BattleSimulation(spawns, map);
+            Assert.That(battle.TryQueueMove(0, new float2(33, 3.5f)), Is.True);
+            Assert.That(battle.TryQueueMove(1, new float2(-24, 3.5f)), Is.True);
+
+            const int tickLimit = 32;
+            bool observedQueue = false;
+            float forecourtProgress = 0f;
+            float queuedStartX = spawns[1].Center.x;
+            for (int tick = 0; tick < tickLimit; tick++)
+            {
+                battle.Step();
+                var frame = battle.ReadFrame();
+                bool ownerInSingleFile = frame.IsPassingInSingleFile(0);
+                Assert.That(ownerInSingleFile && frame.IsPassingInSingleFile(1), Is.False,
+                    $"Both squads were in single file at tick {frame.Tick}.");
+                if (!ownerInSingleFile || !frame.IsWaitingForPassage(1))
+                    continue;
+
+                float meanX = 0f;
+                for (int row = 0; row < frame.Positions.Length; row++)
+                {
+                    if (frame.GetUnitSquad(row) == 1)
+                        meanX += frame.Positions[row].x;
+                }
+                meanX /= spawns[1].MemberCount;
+                observedQueue = true;
+                forecourtProgress = math.max(forecourtProgress, queuedStartX - meanX);
+            }
+
+            Assert.That(observedQueue, Is.True, "Squad 1 should queue while squad 0 is in single file.");
+            Assert.That(forecourtProgress, Is.GreaterThanOrEqualTo(2f),
+                "Squad 1's units should advance toward the gate while still in the forecourt and queued.");
+        }
+
+        [Test]
         public void OccupiedFormationDestinationReceivesExplicitFeedback()
         {
             var map = new BattlefieldMap(new float2(-20), new float2(20));
@@ -142,11 +187,6 @@ namespace BattleScale.Tests
             }
 
             var final = battle.ReadFrame();
-            if (settled != 8)
-            {
-                for (int row = 0; row < final.Positions.Length; row++)
-                    TestContext.WriteLine($"row {row}: {final.Positions[row]}");
-            }
             Assert.That(marchedInFormation && weaved, Is.True);
             Assert.That(settled, Is.EqualTo(8));
             Assert.That(CountArrived(final, spawns[0], 0, destination), Is.EqualTo(spawns[0].MemberCount));
@@ -257,5 +297,6 @@ namespace BattleScale.Tests
             }
             return math.all(firstMin < secondMax & secondMin < firstMax);
         }
+
     }
 }

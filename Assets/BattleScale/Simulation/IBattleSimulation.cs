@@ -22,12 +22,14 @@ namespace BattleScale.Simulation
         Weaving,
         WaitingForPassage,
         SingleFile,
-        Reforming
+        Reforming,
+        Engaged
     }
 
     public interface IBattleSimulation : IDisposable
     {
         bool TryQueueMove(int squad, float2 destination);
+        bool StartBattle();
         void InspectUnit(float2 point, float radius);
         void Step();
         // Read during this phase only. Step and Dispose invalidate the view.
@@ -59,21 +61,36 @@ namespace BattleScale.Simulation
         public readonly NativeArray<float2>.ReadOnly Positions;
         public readonly NativeArray<float2>.ReadOnly PreviousPositions;
         private readonly NativeArray<FormationSlot>.ReadOnly formations;
+        private readonly NativeArray<CombatState>.ReadOnly combat;
+        private readonly NativeArray<UnitKind>.ReadOnly kinds;
         private readonly SquadFrame[] squads;
         private readonly UnitSpatialGrid grid;
         private readonly SquadPassage[] passages;
+        private readonly AttackEvent[] attacks;
+        private readonly int[] livingUnits;
+        private readonly int attackCount;
         private readonly int passageOwner;
 
         internal BattleFrame(long tick, UnitStore units, SquadFrame[] squads, UnitSpatialGrid grid, int inspectedUnitRow,
-            SquadPassage[] passages, int pathSearches, int passageOwner)
+            SquadPassage[] passages, int pathSearches, int passageOwner, BattleOutcome outcome,
+            int[] livingUnits, AttackEvent[] attacks, int attackCount, double stepMilliseconds,
+            long candidatesExamined)
         {
             Tick = tick;
             Positions = units.Positions;
             PreviousPositions = units.PreviousPositions;
             formations = units.Formations;
+            combat = units.Combat.AsReadOnly();
+            kinds = units.Kinds;
             this.squads = squads;
             this.grid = grid;
             this.passages = passages;
+            this.attacks = attacks;
+            this.attackCount = attackCount;
+            this.livingUnits = livingUnits;
+            Outcome = outcome;
+            StepMilliseconds = stepMilliseconds;
+            CandidatesExamined = candidatesExamined;
             this.passageOwner = passageOwner;
             PathSearches = pathSearches;
             InspectedUnitRow = inspectedUnitRow;
@@ -83,8 +100,16 @@ namespace BattleScale.Simulation
         public int SquadCount => squads.Length;
         public int InspectedUnitRow { get; }
         public double GridBuildMilliseconds { get; }
+        public double StepMilliseconds { get; }
+        public long CandidatesExamined { get; }
         public int PathSearches { get; }
+        public BattleOutcome Outcome { get; }
+        public ReadOnlySpan<AttackEvent> Attacks => attacks.AsSpan(0, attackCount);
         public SquadFrame GetSquad(int index) => squads[index];
+        public UnitKind GetUnitKind(int row) => kinds[row];
+        public float GetUnitHealth(int row) => combat[row].Health;
+        public int GetLivingCount(int team) => livingUnits[team];
+        internal EntityId GetTarget(int row) => combat[row].Target;
         public ReadOnlySpan<float2> GetSquadRoute(int index) =>
             passages[index] == null ? ReadOnlySpan<float2>.Empty : passages[index].Points;
         public bool IsPassingInSingleFile(int index) => passages[index] != null && !passages[index].IsInFormation;

@@ -95,19 +95,17 @@ namespace BattleScale.Simulation
             return PointAt(math.min(end, Forward(march, distance)));
         }
 
-        public bool IntersectsPassageLane(float2 min, float2 max)
+        public bool IntersectsRemainingCorridor(float2 min, float2 max)
         {
-            float distance = entrance;
-            float2 start = PointAt(distance);
-            while (distance < exit)
+            float2 start = Center;
+            for (int segment = march < Length ? SegmentEnd(march) : points.Length;
+                segment < points.Length;
+                segment++)
             {
-                int segment = SegmentEnd(distance);
-                float next = math.min(exit, distances[segment]);
-                float2 end = PointAt(next);
+                float2 end = points[segment];
                 if (BattlefieldMap.IntersectsBox(start, end - start, min, max))
                     return true;
                 start = end;
-                distance = next;
             }
             return math.all(start >= min & start <= max);
         }

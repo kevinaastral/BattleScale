@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using Unity.Mathematics;
 
 namespace BattleScale.Simulation
@@ -7,6 +8,7 @@ namespace BattleScale.Simulation
     public sealed class BattleSimulation : IBattleSimulation
     {
         public const float TickSeconds = 1f / 20f;
+        private const float GridCellWidth = 2f;
         private const float TravelSpeed = 12f;
         private const float MaxTravel = TravelSpeed * TickSeconds;
 
@@ -19,14 +21,17 @@ namespace BattleScale.Simulation
         private readonly SquadPathfinder pathfinder;
         private readonly UnitAvoidance avoidance;
         private readonly float2[] targets;
+        private readonly int[] livingUnits = new int[2];
         private readonly bool[] formationReady;
         private readonly int[] ticksOutOfFormation;
         private readonly bool[] flexibleTravel;
         private readonly bool[] destinationAssigned;
+        private readonly CombatSystem combat;
         private readonly Queue<(int Squad, float2 Destination)> commands = new();
         private readonly Queue<(int Squad, SquadPassage Route)> passageQueue = new();
         private int passageOwner = -1;
         private long tick;
+        private double stepMilliseconds;
         private bool disposed;
         private EntityId inspectedUnit;
         private int pathSearches;
@@ -39,11 +44,13 @@ namespace BattleScale.Simulation
             int total = 0;
             foreach (var spawn in spawns)
             {
-                if (spawn.Team < 0 || spawn.MemberCount <= 0 || spawn.Columns <= 0 ||
+                if ((uint)spawn.Team >= 2 || spawn.MemberCount <= 0 || spawn.Columns <= 0 ||
                     !math.all(math.isfinite(spawn.Center)) || !math.isfinite(spawn.Spacing) || spawn.Spacing <= 0)
                     throw new ArgumentException("Each squad needs a team and a valid formation.", nameof(spawns));
 
+                _ = UnitStats.For(spawn.Kind);
                 total = checked(total + spawn.MemberCount);
+                livingUnits[spawn.Team] = checked(livingUnits[spawn.Team] + spawn.MemberCount);
             }
 
             squads = new SquadFrame[spawns.Length];
@@ -53,6 +60,7 @@ namespace BattleScale.Simulation
             ticksOutOfFormation = new int[spawns.Length];
             flexibleTravel = new bool[spawns.Length];
             destinationAssigned = new bool[spawns.Length];
+            combat = new CombatSystem(total, spawns.Length);
             Array.Fill(formationReady, true);
             avoidance = new UnitAvoidance(total, MaxTravel, map == null ? 0 : map.Walls.Length);
             targets = new float2[total];
@@ -64,7 +72,8 @@ namespace BattleScale.Simulation
             {
                 float2 origin = map?.Min ?? new float2(-55, -38);
                 float2 upper = map?.Max ?? new float2(55, 38);
-                grid = new UnitSpatialGrid(origin, (int2)math.ceil((upper - origin) / 2f), 2f, total);
+                grid = new UnitSpatialGrid(origin,
+                    (int2)math.ceil((upper - origin) / GridCellWidth), GridCellWidth, total);
                 for (int index = 0; index < spawns.Length; index++)
                 {
                     var spawn = spawns[index];
@@ -75,7 +84,7 @@ namespace BattleScale.Simulation
                         float2 position = spawn.Center + offset;
                         if (map != null && !map.CanTraverse(position, position))
                             throw new ArgumentException("A squad spawns outside the battlefield or in a wall.", nameof(spawns));
-                        units.TryCreate(position, default, out _, new FormationSlot(index, offset, member));
+                        units.TryCreate(position, default, out _, new FormationSlot(index, offset, member), spawn.Kind);
                     }
                 }
 
@@ -93,24 +102,35 @@ namespace BattleScale.Simulation
         public bool TryQueueMove(int squad, float2 destination)
         {
             ThrowIfDisposed();
-            if ((uint)squad >= (uint)squads.Length || !math.all(math.isfinite(destination)))
+            if (combat.Outcome is BattleOutcome.Team0Wins or BattleOutcome.Team1Wins or BattleOutcome.Draw ||
+                (uint)squad >= (uint)squads.Length || !math.all(math.isfinite(destination)))
                 return false;
 
             commands.Enqueue((squad, destination));
             return true;
         }
 
+        public bool StartBattle()
+        {
+            ThrowIfDisposed();
+            return livingUnits[0] > 0 && livingUnits[1] > 0 && combat.StartBattle();
+        }
+
         public void Step()
         {
             ThrowIfDisposed();
+            long startTime = Stopwatch.GetTimestamp();
             ApplyCommands();
             AdmitPassage();
             AdvanceSquads();
+            combat.Prepare(units, grid, squads, passages, formationReady);
             CommitUnitMotion();
+            combat.Resolve(units, squads, livingUnits);
             UpdatePassages();
             RestoreStalledFormations();
             grid.Rebuild(units.Positions);
             tick++;
+            stepMilliseconds = (Stopwatch.GetTimestamp() - startTime) * (1000d / Stopwatch.Frequency);
         }
 
         public void InspectUnit(float2 point, float radius)
@@ -137,7 +157,9 @@ namespace BattleScale.Simulation
         {
             ThrowIfDisposed();
             units.TryGetRow(inspectedUnit, out int inspectedRow);
-            return new BattleFrame(tick, units, squads, grid, inspectedRow, passages, pathSearches, passageOwner);
+            return new BattleFrame(tick, units, squads, grid, inspectedRow, passages, pathSearches, passageOwner,
+                combat.Outcome, livingUnits, combat.AttackBuffer, combat.AttackCount, stepMilliseconds,
+                avoidance.CandidatesExamined + combat.CandidatesExamined);
         }
 
         private void ApplyCommands()
@@ -343,6 +365,7 @@ namespace BattleScale.Simulation
             if (passageOwner < 0 || route.IsAtMarchLimit)
                 return false;
 
+            var owner = passages[passageOwner];
             const float clearance = 2 * BattlefieldMap.UnitRadius + 0.25f;
             float2 start = route.Center;
             float2 next = route.LookAhead(MaxTravel);
@@ -350,7 +373,7 @@ namespace BattleScale.Simulation
             float2 min = math.min(start, next) - extent;
             float2 max = math.max(start, next) + extent;
             float2 ownerExtent = definitions[passageOwner].HalfExtents;
-            if (passages[passageOwner].IntersectsPassageLane(min - ownerExtent, max + ownerExtent))
+            if (owner.IntersectsRemainingCorridor(min - ownerExtent, max + ownerExtent))
                 return false;
 
             for (int other = 0; other < squads.Length; other++)
@@ -429,11 +452,19 @@ namespace BattleScale.Simulation
                 var squad = squads[slot.Squad];
                 var passage = passages[slot.Squad];
                 float2 current = positions[row];
-                targets[row] = squad.FormationMotion == FormationMotion.Weaving
-                    ? WeavingTarget(current, slot, squad, passage)
-                    : passage?.Target(slot.Member, slot.Offset, MaxTravel) ?? squad.Center + slot.Offset;
+                bool engaged = combat.IsEngaged(slot.Squad);
+                bool hasTarget = engaged && combat.HasTarget(row);
+                if (hasTarget)
+                    targets[row] = combat.MovementTarget(row);
+                else if (engaged)
+                    targets[row] = current;
+                else if (squad.FormationMotion == FormationMotion.Weaving)
+                    targets[row] = WeavingTarget(current, slot, squad, passage);
+                else
+                    targets[row] = passage?.Target(slot.Member, slot.Offset, MaxTravel) ?? squad.Center + slot.Offset;
                 float2 preferred = SquadPassage.MoveTowards(current, targets[row], MaxTravel);
-                avoidance.SetPreferred(row, current, preferred, squad.FormationMotion, map);
+                avoidance.SetPreferred(row, current, preferred,
+                    engaged ? FormationMotion.Weaving : squad.FormationMotion, map);
             }
 
             avoidance.Solve(positions, units.Velocities, formations, grid, map);
@@ -447,7 +478,18 @@ namespace BattleScale.Simulation
                 passages[slot.Squad]?.CommitMember(slot.Member, position, targets[row]);
                 var route = passages[slot.Squad];
                 float2 reference = route?.IsInFormation == false ? targets[row] : squads[slot.Squad].Center + slot.Offset;
-                formationReady[slot.Squad] &= math.distancesq(position, reference) <= 0.00000001f;
+                if (!combat.IsEngaged(slot.Squad))
+                    formationReady[slot.Squad] &= math.distancesq(position, reference) <= 0.00000001f;
+            }
+
+            for (int squad = 0; squad < squads.Length; squad++)
+            {
+                if (combat.IsEngaged(squad))
+                {
+                    var frame = squads[squad];
+                    squads[squad] = new SquadFrame(frame.Team, frame.Center, frame.Destination,
+                        frame.MoveOrder, FormationMotion.Engaged);
+                }
             }
         }
 

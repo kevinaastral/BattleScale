@@ -34,8 +34,16 @@ namespace BattleScale.UnityHost
             new Matrix4x4[BatchSize]
         };
         private readonly int[] batchCounts = new int[TeamCount];
+        private readonly Matrix4x4[][] archerBatches =
+        {
+            new Matrix4x4[BatchSize],
+            new Matrix4x4[BatchSize]
+        };
+        private readonly int[] archerBatchCounts = new int[TeamCount];
         private readonly AttackEvent[] attackTrails = new AttackEvent[AttackTrailCapacity];
         private readonly float[] attackExpiry = new float[AttackTrailCapacity];
+        private readonly Matrix4x4[] sceneryMatrices = new Matrix4x4[48];
+        private readonly Matrix4x4[] ridgeMatrices = new Matrix4x4[6];
         private readonly Matrix4x4[][] attackBatches =
         {
             new Matrix4x4[BatchSize],
@@ -45,6 +53,12 @@ namespace BattleScale.UnityHost
         private readonly List<int> selectedSquads = new List<int>(2);
         private readonly Plane ground = new Plane(Vector3.up, Vector3.zero);
         private Camera viewCamera;
+        private Mesh infantryMesh;
+        private Mesh archerMesh;
+        private Mesh treeMesh;
+        private Mesh ridgeMesh;
+        private Material treeMaterial;
+        private Material ridgeMaterial;
         private IBattleSimulation simulation;
         private BattlefieldMap map;
         private float elapsed;
@@ -66,6 +80,17 @@ namespace BattleScale.UnityHost
         private void OnEnable()
         {
             viewCamera = GetComponent<Camera>();
+            infantryMesh = CreateFighterMesh(false);
+            archerMesh = CreateFighterMesh(true);
+            treeMesh = CreateTreeMesh();
+            ridgeMesh = CreateRidgeMesh();
+            treeMaterial = new Material(groundMaterial) { name = "Field foliage" };
+            treeMaterial.color = new Color(0.17f, 0.27f, 0.19f);
+            treeMaterial.enableInstancing = true;
+            ridgeMaterial = new Material(wallMaterial) { name = "Distant ridge" };
+            ridgeMaterial.color = new Color(0.35f, 0.4f, 0.42f);
+            ridgeMaterial.enableInstancing = true;
+            InitializeScenery();
             Paused = false;
             ResetBattle();
         }
@@ -145,6 +170,12 @@ namespace BattleScale.UnityHost
         {
             simulation?.Dispose();
             simulation = null;
+            if (infantryMesh != null) Destroy(infantryMesh);
+            if (archerMesh != null) Destroy(archerMesh);
+            if (treeMesh != null) Destroy(treeMesh);
+            if (ridgeMesh != null) Destroy(ridgeMesh);
+            if (treeMaterial != null) Destroy(treeMaterial);
+            if (ridgeMaterial != null) Destroy(ridgeMaterial);
         }
 
         private void Update()
@@ -201,9 +232,14 @@ namespace BattleScale.UnityHost
 
             var frame = Frame;
             float alpha = Paused ? 1 : elapsed / BattleSimulation.TickSeconds;
-            DrawBox(groundMaterial, (map.Min + map.Max) * 0.5f, map.Max - map.Min, -0.5f, 1f);
+            // Extend the field beyond the simulation bounds so the oblique camera has visible depth behind the armies.
+            DrawBox(groundMaterial, (map.Min + map.Max) * 0.5f, new float2(1200, 800), -0.5f, 1f);
             foreach (var wall in map.Walls)
+            {
                 DrawBox(wallMaterial, (wall.Min + wall.Max) * 0.5f, wall.Max - wall.Min, 0.6f, 1.2f);
+                DrawWallCoping(wall);
+            }
+            DrawScenery();
 
             if (neighborhoodMaterial != null)
             {
@@ -218,36 +254,200 @@ namespace BattleScale.UnityHost
             {
                 var squad = frame.GetSquad(frame.GetUnitSquad(row));
                 float2 position = math.lerp(frame.PreviousPositions[row], frame.Positions[row], alpha);
-                int index = batchCounts[squad.Team]++;
-                float size = frame.GetUnitKind(row) == UnitKind.Archer ? 0.58f : 0.72f;
-                batches[squad.Team][index] = Matrix4x4.TRS(
-                    new Vector3(position.x, 0.45f, position.y), Quaternion.identity, new Vector3(size, 0.9f, size));
-                if (batchCounts[squad.Team] == BatchSize)
-                    DrawBatch(squad.Team);
+                bool archer = frame.GetUnitKind(row) == UnitKind.Archer;
+                Vector3 world = new Vector3(position.x, 0, position.y);
+                float2 velocity = frame.Positions[row] - frame.PreviousPositions[row];
+                Quaternion facing = math.lengthsq(velocity) > 0.0001f
+                    ? Quaternion.LookRotation(new Vector3(velocity.x, 0, velocity.y))
+                    : (squad.Team == 0 ? Quaternion.Euler(0, 90, 0) : Quaternion.Euler(0, -90, 0));
+                Matrix4x4 matrix = Matrix4x4.TRS(world, facing, Vector3.one);
+                if (archer)
+                {
+                    int index = archerBatchCounts[squad.Team]++;
+                    archerBatches[squad.Team][index] = matrix;
+                    if (archerBatchCounts[squad.Team] == BatchSize) DrawBatch(squad.Team, true);
+                }
+                else
+                {
+                    int index = batchCounts[squad.Team]++;
+                    batches[squad.Team][index] = matrix;
+                    if (batchCounts[squad.Team] == BatchSize) DrawBatch(squad.Team, false);
+                }
             }
 
             for (int team = 0; team < TeamCount; team++)
-                DrawBatch(team);
+            {
+                DrawBatch(team, false);
+                DrawBatch(team, true);
+            }
             if (InspectingNeighbors && neighborhoodMaterial != null)
                 neighborhood.Draw(frame, unitMesh, neighborhoodMaterial);
             DrawAttackTrails();
             CaptureFrame();
         }
 
-        private void DrawBatch(int team)
+        private void DrawBatch(int team, bool archer)
         {
-            if (batchCounts[team] == 0)
+            int count = archer ? archerBatchCounts[team] : batchCounts[team];
+            if (count == 0)
                 return;
 
             var parameters = new RenderParams(teamMaterials[team]);
-            Graphics.RenderMeshInstanced(parameters, unitMesh, 0, batches[team], batchCounts[team]);
-            batchCounts[team] = 0;
+            Graphics.RenderMeshInstanced(parameters, archer ? archerMesh : infantryMesh, 0,
+                archer ? archerBatches[team] : batches[team], count);
+            if (archer) archerBatchCounts[team] = 0;
+            else batchCounts[team] = 0;
+        }
+
+        private static Mesh CreateFighterMesh(bool archer)
+        {
+            var vertices = new List<Vector3>(archer ? 108 : 96);
+            var triangles = new List<int>(vertices.Capacity * 2);
+            AddBox(vertices, triangles, new Vector3(0, 0.5f, 0), new Vector3(0.34f, 0.55f, 0.25f));
+            AddOctahedron(vertices, triangles, new Vector3(0, 0.98f, 0), new Vector3(0.18f, 0.2f, 0.18f));
+            AddBox(vertices, triangles, new Vector3(-0.105f, 0.15f, 0), new Vector3(0.1f, 0.3f, 0.12f));
+            AddBox(vertices, triangles, new Vector3(0.105f, 0.15f, 0), new Vector3(0.1f, 0.3f, 0.12f));
+            if (archer)
+            {
+                // Tall bow silhouette and diagonal quiver distinguish ranged ranks at battlefield scale.
+                AddRod(vertices, triangles, new Vector3(-0.28f, 0.42f, 0.2f), new Vector3(-0.4f, 0.78f, 0.2f), 0.035f);
+                AddRod(vertices, triangles, new Vector3(-0.4f, 0.78f, 0.2f), new Vector3(-0.28f, 1.14f, 0.2f), 0.035f);
+                AddRod(vertices, triangles, new Vector3(0.16f, 0.78f, -0.16f), new Vector3(0.26f, 1.2f, -0.25f), 0.055f);
+            }
+            else
+            {
+                AddBox(vertices, triangles, new Vector3(-0.23f, 0.48f, 0.12f), new Vector3(0.12f, 0.36f, 0.08f));
+                AddRod(vertices, triangles, new Vector3(0.22f, 0.28f, 0.18f), new Vector3(0.22f, 1.32f, 0.18f), 0.035f);
+                AddOctahedron(vertices, triangles, new Vector3(0.22f, 1.38f, 0.18f), new Vector3(0.08f, 0.14f, 0.08f));
+            }
+            var mesh = new Mesh { name = archer ? "Low-poly archer" : "Low-poly infantry" };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static void AddBox(List<Vector3> vertices, List<int> triangles, Vector3 center, Vector3 size)
+        {
+            AddOrientedBox(vertices, triangles, center, size, Quaternion.identity);
+        }
+
+        private static void AddOrientedBox(List<Vector3> vertices, List<int> triangles, Vector3 center, Vector3 size, Quaternion rotation)
+        {
+            int start = vertices.Count;
+            Vector3 h = size * 0.5f;
+            for (int z = -1; z <= 1; z += 2)
+                for (int y = -1; y <= 1; y += 2)
+                    for (int x = -1; x <= 1; x += 2)
+                        vertices.Add(center + rotation * Vector3.Scale(h, new Vector3(x, y, z)));
+            int[] faces = { 0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4,
+                2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5 };
+            for (int i = 0; i < faces.Length; i++) triangles.Add(start + faces[i]);
+        }
+
+        private static void AddOctahedron(List<Vector3> vertices, List<int> triangles, Vector3 center, Vector3 size)
+        {
+            int start = vertices.Count;
+            vertices.Add(center + Vector3.up * size.y);
+            vertices.Add(center + Vector3.down * size.y);
+            vertices.Add(center + Vector3.right * size.x);
+            vertices.Add(center - Vector3.right * size.x);
+            vertices.Add(center + Vector3.forward * size.z);
+            vertices.Add(center - Vector3.forward * size.z);
+            int[] faces = { 0,4,2, 0,3,4, 0,5,3, 0,2,5, 1,2,4, 1,4,3, 1,3,5, 1,5,2 };
+            for (int i = 0; i < faces.Length; i++) triangles.Add(start + faces[i]);
+        }
+
+        private static void AddRod(List<Vector3> vertices, List<int> triangles, Vector3 from, Vector3 to, float radius)
+        {
+            Vector3 delta = to - from;
+            Quaternion rotation = Quaternion.FromToRotation(Vector3.up, delta.normalized);
+            Vector3 half = new Vector3(radius, delta.magnitude * 0.5f, radius);
+            Vector3 center = (from + to) * 0.5f;
+            AddOrientedBox(vertices, triangles, center, half * 2, rotation);
         }
 
         private void DrawBox(Material material, float2 center, float2 size, float altitude, float height)
         {
             Graphics.RenderMesh(new RenderParams(material), unitMesh, 0, Matrix4x4.TRS(
                 new Vector3(center.x, altitude, center.y), Quaternion.identity, new Vector3(size.x, height, size.y)));
+        }
+
+        private void DrawWallCoping(BattlefieldWall wall)
+        {
+            for (float z = wall.Min.y + 1f; z < wall.Max.y; z += 2.2f)
+            {
+                DrawBox(wallMaterial, new float2(wall.Min.x - 0.35f, z), new float2(0.9f, 0.9f), 1.38f, 0.55f);
+                DrawBox(wallMaterial, new float2(wall.Max.x + 0.35f, z), new float2(0.9f, 0.9f), 1.38f, 0.55f);
+            }
+            DrawBox(wallMaterial, new float2((wall.Min.x + wall.Max.x) * 0.5f, wall.Min.y), new float2(5.0f, 1.0f), 1.38f, 0.5f);
+            DrawBox(wallMaterial, new float2((wall.Min.x + wall.Max.x) * 0.5f, wall.Max.y), new float2(5.0f, 1.0f), 1.38f, 0.5f);
+        }
+
+        private void DrawScenery()
+        {
+            Graphics.RenderMeshInstanced(new RenderParams(treeMaterial), treeMesh, 0, sceneryMatrices, sceneryMatrices.Length);
+            Graphics.RenderMeshInstanced(new RenderParams(ridgeMaterial), ridgeMesh, 0, ridgeMatrices, ridgeMatrices.Length);
+        }
+
+        private void InitializeScenery()
+        {
+            int count = 0;
+            for (int i = 0; i < 12; i++)
+            {
+                float offset = ((i * 37) % 11) - 5;
+                float lane = i % 3;
+                sceneryMatrices[count++] = Matrix4x4.TRS(
+                    new Vector3(-64 + offset, 0, -52 - lane * 4.5f + (i % 2) * 2),
+                    Quaternion.Euler(0, i * 47, 0), new Vector3(2.5f + (i % 3) * 0.35f, 3.1f + (i % 4) * 0.35f, 2.5f));
+                sceneryMatrices[count++] = Matrix4x4.TRS(
+                    new Vector3(64 - offset * 0.8f, 0, -54 - lane * 4 + (i % 3)),
+                    Quaternion.Euler(0, i * 29, 0), new Vector3(2.4f + (i % 2) * 0.4f, 3.2f + (i % 3) * 0.3f, 2.4f));
+            }
+            for (int i = 0; i < 24; i++)
+            {
+                float x = -86 + (i % 12) * 15.2f + ((i * 13) % 7) - 3;
+                float z = 56 + (i / 12) * 7 + (i % 4) * 1.8f;
+                sceneryMatrices[count++] = Matrix4x4.TRS(new Vector3(x, 0, z),
+                    Quaternion.Euler(0, i * 53, 0), new Vector3(2.5f + (i % 4) * 0.35f, 3.3f + (i % 5) * 0.4f, 2.5f));
+            }
+            ridgeMatrices[0] = Matrix4x4.TRS(new Vector3(-65, -2, 94), Quaternion.Euler(0, 11, 0), new Vector3(52, 20, 17));
+            ridgeMatrices[1] = Matrix4x4.TRS(new Vector3(4, -1, 101), Quaternion.Euler(0, -9, 0), new Vector3(65, 23, 20));
+            ridgeMatrices[2] = Matrix4x4.TRS(new Vector3(76, -3, 96), Quaternion.Euler(0, 15, 0), new Vector3(46, 19, 17));
+            ridgeMatrices[3] = Matrix4x4.TRS(new Vector3(-78, -1, 127), Quaternion.Euler(0, -14, 0), new Vector3(56, 24, 19));
+            ridgeMatrices[4] = Matrix4x4.TRS(new Vector3(0, -2, 132), Quaternion.Euler(0, 7, 0), new Vector3(71, 27, 23));
+            ridgeMatrices[5] = Matrix4x4.TRS(new Vector3(80, -3, 124), Quaternion.Euler(0, -17, 0), new Vector3(47, 22, 18));
+        }
+
+        private static Mesh CreateTreeMesh()
+        {
+            var vertices = new List<Vector3>(80);
+            var triangles = new List<int>(160);
+            AddBox(vertices, triangles, new Vector3(0, 0.9f, 0), new Vector3(0.3f, 1.8f, 0.3f));
+            AddOctahedron(vertices, triangles, new Vector3(0, 2.3f, 0), new Vector3(0.95f, 1.1f, 0.95f));
+            AddOctahedron(vertices, triangles, new Vector3(0.15f, 3.15f, 0.1f), new Vector3(0.62f, 0.9f, 0.62f));
+            var mesh = new Mesh { name = "Low-poly field tree" };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh CreateRidgeMesh()
+        {
+            var vertices = new List<Vector3>(18);
+            var triangles = new List<int>(24);
+            AddOctahedron(vertices, triangles, new Vector3(0, 0.3f, 0), new Vector3(1, 0.85f, 0.55f));
+            AddOctahedron(vertices, triangles, new Vector3(-0.68f, 0.18f, 0.08f), new Vector3(0.7f, 0.7f, 0.48f));
+            AddOctahedron(vertices, triangles, new Vector3(0.72f, 0.2f, -0.05f), new Vector3(0.65f, 0.72f, 0.5f));
+            var mesh = new Mesh { name = "Low-poly distant ridge" };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private void ReadPointer(bool extendSelection)

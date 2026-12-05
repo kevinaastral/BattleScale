@@ -1,6 +1,6 @@
 # BattleScale
 
-![BattleScale full battle demo at 4× simulation speed](Documentation~/media/BattleScale-battle-demo.gif)
+![BattleScale oblique 3D battle from the opening formations to the result](Documentation~/media/BattleScale-battle-demo.gif)
 
 BattleScale is a Unity package and engineering portfolio project for large, player-commanded RTS armies. The reusable package contains a focused simulation core: a dense native unit store, formation movement, shared A* routes, a uniform spatial grid, ORCA local avoidance, swept collision checks, combat, and deterministic Edit Mode tests.
 
@@ -61,7 +61,9 @@ public sealed class BattleScaleQuickStart : MonoBehaviour
 
 ## Optional battlefield sample
 
-The core package has no rendering or input-system dependency. To import the playable sample, first add the Input System and Universal Render Pipeline to the host project. Use a URP project template, or assign a URP Pipeline Asset under **Project Settings → Graphics** and **Project Settings → Quality**. Set **Project Settings → Player → Active Input Handling** to **Input System Package (New)** or **Both**, then select **BattleScale → Samples → Battlefield Demo → Import** in Package Manager. The sample includes the scene, instanced-mesh host, controls, combat display, and benchmark entry point.
+The sample stages a battle between two 500-unit armies on an original low-poly 3D field. An oblique perspective camera shows the infantry and archers in the foreground and the formations behind them. The sample draws units in instanced batches using meshes generated in C#.
+
+The core package has no rendering or input-system dependency. To import the playable sample, first add the Input System and Universal Render Pipeline to the host project. Use a URP project template, or assign a URP Pipeline Asset under **Project Settings → Graphics** and **Project Settings → Quality**. Set **Project Settings → Player → Active Input Handling** to **Input System Package (New)** or **Both**, then select **BattleScale → Samples → Battlefield Demo → Import** in Package Manager. The sample includes the scene, controls, combat display, and benchmark entry point. If the sample is already installed, update the package, then reimport the sample to get the new scene.
 
 Open `Assets/Samples/BattleScale/<package-version>/Battlefield Demo/Scenes/Battlefield.unity` after import. Controls: left-click to select, Shift+left-click to add a squad, right-click to move, Space to pause, Period to step while paused, `B` for the open battle, and `G` for the gate scenario. Full setup details are in [the sample README](Samples~/BattlefieldDemo/README.md).
 

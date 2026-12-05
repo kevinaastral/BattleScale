@@ -32,6 +32,7 @@ namespace BattleScale.Demo.Tests
             {
                 var material = materials.GetArrayElementAtIndex(team).objectReferenceValue as Material;
                 Assert.That(material, Is.Not.Null);
+                Assert.That(material.name, Is.EqualTo(team == 0 ? "RedSquad" : "BlueSquad"));
                 Assert.That(material.enableInstancing, Is.True);
             }
 

@@ -14,12 +14,12 @@ OcclusionCullingSettings:
 RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
-  m_Fog: 0
-  m_FogColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
+  m_Fog: 1
+  m_FogColor: {r: 0.48, g: 0.57, b: 0.59, a: 1}
   m_FogMode: 3
-  m_FogDensity: 0.01
-  m_LinearFogStart: 0
-  m_LinearFogEnd: 300
+  m_FogDensity: 0.0025
+  m_LinearFogStart: 85
+  m_LinearFogEnd: 320
   m_AmbientSkyColor: {r: 0.212, g: 0.227, b: 0.259, a: 1}
   m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
   m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
@@ -157,7 +157,7 @@ Camera:
   m_Enabled: 1
   serializedVersion: 2
   m_ClearFlags: 2
-  m_BackGroundColor: {r: 0.055, g: 0.075, b: 0.09, a: 1}
+  m_BackGroundColor: {r: 0.48, g: 0.57, b: 0.59, a: 1}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
   m_FOVAxisMode: 0
@@ -180,8 +180,8 @@ Camera:
     height: 1
   near clip plane: 0.3
   far clip plane: 1000
-  field of view: 60
-  orthographic: 1
+  field of view: 52
+  orthographic: 0
   orthographic size: 46
   m_Depth: -1
   m_CullingMask:
@@ -206,8 +206,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 330585543}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.70710678, y: 0, z: 0, w: 0.70710678}
-  m_LocalPosition: {x: 0, y: 90, z: 0}
+  m_LocalRotation: {x: 0.2412, y: 0.0759, z: -0.0191, w: 0.9693}
+  m_LocalPosition: {x: -14, y: 50, z: -91}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -445,8 +445,8 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   unitMesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
   teamMaterials:
-  - {fileID: 2100000, guid: 6b3b34be4a88467fa4d5c5bad09cbc8e, type: 2}
   - {fileID: 2100000, guid: dd387b8f134a49cca58d889395928457, type: 2}
+  - {fileID: 2100000, guid: 6b3b34be4a88467fa4d5c5bad09cbc8e, type: 2}
   groundMaterial: {fileID: 2100000, guid: d17a152807524903bdbb213984886067, type: 2}
   neighborhoodMaterial: {fileID: 2100000, guid: 1d26ca265043467094e38291cf9cd8b4, type: 2}
   wallMaterial: {fileID: 2100000, guid: c2e4c80e46c74e009c5de8f718f53496, type: 2}

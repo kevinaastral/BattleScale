@@ -63,4 +63,14 @@ The recorded sample date was 2026-12-04 (local time). The measurements were coll
 3. Set `BATTLESCALE_PLAYER_OUTPUT` to an executable path and run the host project's Unity Editor in batch mode with `-executeMethod BattleScale.Editor.BuildWindowsPlayer.Build`.
 4. Run the resulting player with `-batchmode -nographics -benchUnits 1000,5000,10000 -benchWarmup 100 -benchTicks 300 -benchOutput <output-directory>`.
 
-The player runs the same `BattleSimulation.Step()` method as the interactive sample. The benchmark disables rendering and combat; it is a simulation timing run, not a rendered FPS measurement. Keep the generated CSV and environment files beside the build and record the build GUID and source revision when repeating the measurement.
+The player runs the same `BattleSimulation.Step()` method as the interactive sample. The fixed-population command remains the control. The optional `-benchScenario` selects `open-battlefield`, `chokepoint`, `dense-melee`, or `ranged-warfare`; each scenario writes unique CSV, summary, and environment files. The sample README documents commands and workload guards. Each run validates its behavior before saving results: movement must advance after accepted orders, the gate case must sample SingleFile motion and team-specific crossings, and combat cases must record both sides' attacks from the expected unit kind without spending most of the measured window after the outcome.
+
+Example 1,000-unit behavior run:
+
+```powershell
+BattleScale.exe -batchmode -nographics -benchScenario dense-melee -benchUnits 1000 -benchWarmup 0 -benchTicks 300 -benchOutput <output-directory>
+```
+
+Every CSV row is one measured Tick. Summaries use nearest-rank P50/P95/P99 for Tick and Grid durations, query candidates, and calling-thread managed bytes; they also report per-team population and attacks, outcome, gate traversal, and active single-file formation counts. Environment files record the Unity version and build GUID, source revision, operating system, processor and memory, graphics device state, and scenario configuration. Measurements are simulation Tick times; rendered frame time and FPS are not measured by this headless slice. The new scenarios need representative repeated 1k/5k/10k runs before reporting stable performance claims. A short smoke run validates workload counters only and must be labeled as such.
+
+For archived runs, set `BATTLESCALE_SOURCE_REVISION` to the checked-out source revision before launching the player. Preserve each scenario's three output files together with the exact command and player build; use separate output directories when comparing builds.

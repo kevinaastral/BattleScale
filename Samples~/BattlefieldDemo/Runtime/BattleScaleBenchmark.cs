@@ -60,6 +60,8 @@ namespace BattleScale.UnityHost
         public static bool TryRunFromCommandLine()
         {
             string[] args = Environment.GetCommandLineArgs();
+            if (Array.IndexOf(args, "-benchRendered") >= 0)
+                return false;
             string unitArg = Argument(args, "-benchUnits");
             if (unitArg == null)
                 return false;
@@ -207,7 +209,7 @@ namespace BattleScale.UnityHost
                 EnvironmentInfo(scenario, unitCount, warmupTicks, sampleTicks, acceptedOrders, setup, csvPath), Encoding.UTF8);
         }
 
-        private sealed class ScenarioSetup
+        internal sealed class ScenarioSetup
         {
             public SquadSpawn[] Spawns;
             public BattlefieldMap Map;
@@ -297,6 +299,9 @@ namespace BattleScale.UnityHost
             var combatMap = new BattlefieldMap(-combatExtent, combatExtent);
             return Setup(combatSpawns, combatMap, null, true, eachTeam, eachTeam);
         }
+
+        internal static ScenarioSetup CreateRenderedOpenBattlefield(int unitCount) =>
+            CreateScenario(Scenario.OpenBattlefield, unitCount);
 
         private static SquadSpawn[] CreateOpposingMovementSpawns(int eachTeam, out float startX, out float halfHeight)
         {

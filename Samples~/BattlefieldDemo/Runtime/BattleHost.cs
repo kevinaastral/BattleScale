@@ -62,6 +62,8 @@ namespace BattleScale.UnityHost
         private IBattleSimulation simulation;
         private BattlefieldMap map;
         private float elapsed;
+        private float renderedInterpolationAlpha;
+        private bool useRenderedInterpolation;
         private int nextAttackTrail;
         private bool recording;
         private string recordingDirectory;
@@ -75,6 +77,7 @@ namespace BattleScale.UnityHost
         internal bool Paused { get; private set; }
         internal bool InspectingNeighbors { get; private set; }
         internal IReadOnlyList<int> SelectedSquads => selectedSquads;
+        internal IBattleSimulation Simulation => simulation;
         internal BattleFrame Frame => simulation.ReadFrame();
 
         private void OnEnable()
@@ -98,6 +101,8 @@ namespace BattleScale.UnityHost
         private void Start()
         {
             if (BattleScaleBenchmark.TryRunFromCommandLine())
+                return;
+            if (RenderedBattleScaleBenchmark.TryStart(this))
                 return;
 
             string[] args = System.Environment.GetCommandLineArgs();
@@ -180,6 +185,9 @@ namespace BattleScale.UnityHost
 
         private void Update()
         {
+            if (RenderedBattleScaleBenchmark.Update(this))
+                return;
+
             if (recordingQuitAt > 0 && Time.unscaledTime >= recordingQuitAt)
             {
                 Application.Quit();
@@ -225,13 +233,38 @@ namespace BattleScale.UnityHost
             }
         }
 
+        internal void BeginRenderedBenchmark(SquadSpawn[] spawns, BattlefieldMap benchmarkMap)
+        {
+            simulation?.Dispose();
+            simulation = new BattleSimulation(spawns, benchmarkMap);
+            map = benchmarkMap;
+            elapsed = 0;
+            renderedInterpolationAlpha = 0;
+            useRenderedInterpolation = true;
+            selectedSquads.Clear();
+            Paused = false;
+        }
+
+        internal void SetRenderedInterpolation(float alpha)
+        {
+            renderedInterpolationAlpha = Mathf.Clamp01(alpha);
+            useRenderedInterpolation = true;
+        }
+
+        internal void ClearRenderedInterpolation()
+        {
+            useRenderedInterpolation = false;
+        }
+
         private void LateUpdate()
         {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
                 return;
 
             var frame = Frame;
-            float alpha = Paused ? 1 : elapsed / BattleSimulation.TickSeconds;
+            float alpha = Paused ? 1 : useRenderedInterpolation
+                ? renderedInterpolationAlpha
+                : elapsed / BattleSimulation.TickSeconds;
             // Extend the field beyond the simulation bounds so the oblique camera has visible depth behind the armies.
             DrawBox(groundMaterial, (map.Min + map.Max) * 0.5f, new float2(1200, 800), -0.5f, 1f);
             foreach (var wall in map.Walls)

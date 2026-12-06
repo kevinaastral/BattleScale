@@ -1,0 +1,22 @@
+﻿Scenario: Chokepoint
+Units configured: 1000
+Units active in scenario: 200
+Warmup ticks: 0
+Measured ticks: 1800
+Accepted opening orders: 2
+Tick P50/P95/P99 ms: 0.9127 / 1.4027 / 1.6848
+Grid P50/P95/P99 ms: 0.1170 / 0.1341 / 0.1919
+Query candidates P50/P95/P99: 7566 / 13172 / 17919
+Managed bytes per Tick P50/P95/P99: 0 / 0 / 0
+Alive team 0 min/max: 500 / 500
+Alive team 1 min/max: 500 / 500
+Total attacks team 0/1: 0 / 0
+Infantry attacks team 0/1: 0 / 0
+Archer attacks team 0/1: 0 / 0
+Ongoing samples: 0
+Terminal samples: 0
+NotStarted samples: 1800
+Samples with SingleFile squads: 1527; peak active SingleFile units team 0/1: 100 / 100
+Samples with Reforming squads: 118
+Off-lane observers team 0/1: 400 / 400
+Distinct gate crossings during measured window team 0/1: 100 / 100

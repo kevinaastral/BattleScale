@@ -1,0 +1,23 @@
+﻿Unity: 6000.5.11f1
+Build: a0d32c15bd8c4e8d9bedb4cc11fa181f
+Source revision: c8b8c40e26117060922c7a7116f914d6a0bb2e9e
+OS: Windows 11  (10.0.26300)
+CPU: 12th Gen Intel(R) Core(TM) i5-12600KF (16 logical processors)
+RAM MB: 32581
+Graphics: Null
+Rendering: disabled (headless)
+Scenario: OpenBattlefield
+Units configured: 1000
+Active units team 0/1: 500/500
+Off-lane observer units team 0/1: 0/0
+Warmup ticks: 0
+Sample ticks: 300
+Opening orders accepted: 2
+Configuration: two opposing formations receive one cross-field movement order; combat disabled
+Tick seconds: 0.05
+Grid cell width meters: 2
+Map bounds min/max: (-60.500,-41.000) / (60.500,41.000)
+Squad 0 role/team/kind/count/columns/spacing/center/destination: active/0/Infantry/500/23/1.000/(-28.500,-13.500)/(28.500,-13.500)
+Squad 1 role/team/kind/count/columns/spacing/center/destination: active/1/Infantry/500/23/1.000/(28.500,13.500)/(-28.500,13.500)
+Measurements: BattleSimulation.StepMilliseconds, GridBuildMilliseconds, CandidatesExamined, GC allocated bytes per calling thread; attacks and population sampled from BattleFrame.
+Raw data: BattleScale-OpenBattlefield-1000.csv

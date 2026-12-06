@@ -1,0 +1,27 @@
+﻿Unity: 6000.5.11f1
+Build: 3cf538a69b1d4564bce0a0ca5a11a0fd
+Source revision: worktree-chokepoint-observer-spacing
+OS: Windows 11  (10.0.26300)
+CPU: 12th Gen Intel(R) Core(TM) i5-12600KF (16 logical processors)
+RAM MB: 32581
+Graphics: Null
+Rendering: disabled (headless)
+Scenario: Chokepoint
+Units configured: 5000
+Active units team 0/1: 100/100
+Off-lane observer units team 0/1: 2400/2400
+Warmup ticks: 0
+Sample ticks: 1800
+Opening orders accepted: 2
+Configuration: up to 100 routed units per side cross the tested 3 m gate setup; remaining units are labeled off-lane observers; combat disabled
+Tick seconds: 0.05
+Grid cell width meters: 2
+Map bounds min/max: (-60.000,-62.500) / (60.000,62.500)
+Wall 0 min/max: (-2.000,-62.500) / (2.000,2.000)
+Wall 1 min/max: (-2.000,5.000) / (2.000,62.500)
+Squad 0 role/team/kind/count/columns/spacing/center/destination: active/0/Infantry/100/10/1.000/(-31.000,0.000)/(17.000,-6.000)
+Squad 1 role/team/kind/count/columns/spacing/center/destination: active/1/Infantry/100/10/1.000/(31.000,0.000)/(-17.000,6.000)
+Squad 2 role/team/kind/count/columns/spacing/center/destination: observer/0/Infantry/2400/49/1.000/(-31.000,-33.500)/(-31.000,-33.500)
+Squad 3 role/team/kind/count/columns/spacing/center/destination: observer/1/Infantry/2400/49/1.000/(31.000,33.500)/(31.000,33.500)
+Measurements: BattleSimulation.StepMilliseconds, GridBuildMilliseconds, CandidatesExamined, GC allocated bytes per calling thread; attacks and population sampled from BattleFrame.
+Raw data: BattleScale-Chokepoint-5000.csv

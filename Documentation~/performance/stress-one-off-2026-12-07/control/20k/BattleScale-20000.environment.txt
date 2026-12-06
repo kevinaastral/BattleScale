@@ -1,0 +1,23 @@
+﻿Unity: 6000.5.11f1
+Build: a0d32c15bd8c4e8d9bedb4cc11fa181f
+Source revision: c8b8c40e26117060922c7a7116f914d6a0bb2e9e
+OS: Windows 11  (10.0.26300)
+CPU: 12th Gen Intel(R) Core(TM) i5-12600KF (16 logical processors)
+RAM MB: 32581
+Graphics: Null
+Rendering: disabled (headless)
+Scenario: Control
+Units configured: 20000
+Active units team 0/1: 10000/10000
+Off-lane observer units team 0/1: 0/0
+Warmup ticks: 100
+Sample ticks: 300
+Opening orders accepted: 2
+Configuration: fixed-population movement control; alternate opposing lateral orders every 100 ticks
+Tick seconds: 0.05
+Grid cell width meters: 2
+Map bounds min/max: (-118.500,-64.500) / (118.500,64.500)
+Squad 0 role/team/kind/count/columns/spacing/center/destination: active/0/Infantry/10000/100/1.000/(-67.000,-5.000)/(-67.000,5.000)
+Squad 1 role/team/kind/count/columns/spacing/center/destination: active/1/Infantry/10000/100/1.000/(67.000,5.000)/(67.000,-5.000)
+Measurements: BattleSimulation.StepMilliseconds, GridBuildMilliseconds, CandidatesExamined, GC allocated bytes per calling thread; attacks and population sampled from BattleFrame.
+Raw data: BattleScale-20000.csv

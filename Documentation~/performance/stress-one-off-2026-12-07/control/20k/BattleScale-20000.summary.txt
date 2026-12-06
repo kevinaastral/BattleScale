@@ -1,0 +1,21 @@
+﻿Scenario: Control
+Units configured: 20000
+Units active in scenario: 20000
+Warmup ticks: 100
+Measured ticks: 300
+Accepted opening orders: 2
+Tick P50/P95/P99 ms: 5.1736 / 109.3772 / 110.7818
+Grid P50/P95/P99 ms: 2.2945 / 2.7568 / 3.1295
+Query candidates P50/P95/P99: 0 / 1989048 / 2026280
+Managed bytes per Tick P50/P95/P99: 0 / 0 / 0
+Alive team 0 min/max: 10000 / 10000
+Alive team 1 min/max: 10000 / 10000
+Total attacks team 0/1: 0 / 0
+Infantry attacks team 0/1: 0 / 0
+Archer attacks team 0/1: 0 / 0
+Ongoing samples: 0
+Terminal samples: 0
+NotStarted samples: 300
+Samples with SingleFile squads: 0; peak active SingleFile units team 0/1: 0 / 0
+Samples with Reforming squads: 0
+Gate crossings: not applicable

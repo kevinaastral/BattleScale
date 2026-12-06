@@ -260,7 +260,12 @@ namespace BattleScale.UnityHost
                 float observerHalfHeight = observerEachTeam == 0 ? 0 : (observerRows - 1) * 0.5f;
                 float startX = 31;
                 float observerLane = halfHeight + observerHalfHeight + 5;
-                float mapHalfWidth = Math.Max(55, startX + observerHalfWidth + 5);
+                // Large observer formations must sit fully outside the gate wall's x span.
+                // Keep the existing ±31 m placement for 1k/5k while moving wider formations
+                // far enough out that their innermost unit and radius clear the wall.
+                float observerCenterX = Math.Max(startX,
+                    observerHalfWidth + 2 + BattlefieldMap.UnitRadius + 2);
+                float mapHalfWidth = Math.Max(55, observerCenterX + observerHalfWidth + 5);
                 float mapHalfHeight = Math.Max(38, observerLane + observerHalfHeight + 5);
                 float2 mapMin = new float2(-mapHalfWidth, -mapHalfHeight);
                 float2 mapMax = new float2(mapHalfWidth, mapHalfHeight);
@@ -275,8 +280,8 @@ namespace BattleScale.UnityHost
                 {
                     new SquadSpawn(0, new float2(-startX, 0), activeEachTeam, columns, 1),
                     new SquadSpawn(1, new float2(startX, 0), activeEachTeam, columns, 1),
-                    new SquadSpawn(0, new float2(-startX, -observerLane), observerEachTeam, observerColumns, 1),
-                    new SquadSpawn(1, new float2(startX, observerLane), observerEachTeam, observerColumns, 1)
+                    new SquadSpawn(0, new float2(-observerCenterX, -observerLane), observerEachTeam, observerColumns, 1),
+                    new SquadSpawn(1, new float2(observerCenterX, observerLane), observerEachTeam, observerColumns, 1)
                 };
                 return Setup(spawns, map, new[] { new float2(17, -6), new float2(-17, 6) },
                     false, activeEachTeam, activeEachTeam, observerEachTeam, observerEachTeam);
@@ -523,3 +528,4 @@ namespace BattleScale.UnityHost
         private static string Argument(string[] args, string name) { int index = Array.IndexOf(args, name); return index >= 0 && index + 1 < args.Length ? args[index + 1] : null; }
     }
 }
+

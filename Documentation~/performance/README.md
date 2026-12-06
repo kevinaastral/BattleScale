@@ -52,7 +52,8 @@ The archived pre-package host-project Edit Mode run reports **43 tests: 43 passe
 - [`baseline/`](baseline/) — full-radius ORCA scan from source revision `f1f5c05bcd97367e4cfc1def23b7167f9b88f4ee`, CSV and environment per scale.
 - [`final/`](final/) — release sample for Build GUID `5057dfc1c3aa42b2bff9f2a62e3dc68d`.
 - [`grid-1m/`](grid-1m/) — cell-size experiment.
-- Each `.csv` contains all 300 measured ticks; the adjacent summary and environment files contain the percentile and machine/build details.
+- [`control-repeated-2026-12-06/`](control-repeated-2026-12-06/README.md) — five fixed-population movement-control runs per scale at 1k/5k/10k, using the newer Release Build GUID `941b891ba4804f2c9e3338e14073204d` and source revision `de0f3cf993ac3e23fd6fd623a906d79dc9f5e743`. Each run warms up 200 ticks and measures 1,200 ticks (60 simulated seconds); rendering is disabled. This control archive is not a combat or frame-rate result.
+- The `baseline/`, `final/` and `grid-1m/` CSVs contain 300 measured Ticks each. The repeated-control archive contains 1,200 measured Ticks per run. Adjacent summaries and environment files document each workload's percentiles and build/machine details.
 
 The recorded sample date was 2026-12-04 (local time). The measurements were collected before the repository was converted into a UPM package; the simulation source is unchanged by that packaging work.
 
@@ -71,6 +72,6 @@ Example 1,000-unit behavior run:
 BattleScale.exe -batchmode -nographics -benchScenario dense-melee -benchUnits 1000 -benchWarmup 0 -benchTicks 300 -benchOutput <output-directory>
 ```
 
-Every CSV row is one measured Tick. Summaries use nearest-rank P50/P95/P99 for Tick and Grid durations, query candidates, and calling-thread managed bytes; they also report per-team population and attacks, outcome, gate traversal, and active single-file formation counts. Environment files record the Unity version and build GUID, source revision, operating system, processor and memory, graphics device state, and scenario configuration. Measurements are simulation Tick times; rendered frame time and FPS are not measured by this headless slice. The new scenarios need representative repeated 1k/5k/10k runs before reporting stable performance claims. A short smoke run validates workload counters only and must be labeled as such.
+Every CSV row is one measured Tick. Summaries use nearest-rank P50/P95/P99 for Tick and Grid durations, query candidates, and calling-thread managed bytes; they also report per-team population and attacks, outcome, gate traversal, and active single-file formation counts. Environment files record the Unity version and build GUID, source revision, operating system, processor and memory, graphics device state, and scenario configuration. These headless results contain simulation Tick timings only. The optional `-benchRendered` sample path writes a separate raw rendered-frame CSV and a raw simulation-Tick CSV, with independent P50/P95/P99 values; consult the sample README for its configuration and limits. The new scenarios still need representative repeated 1k/5k/10k runs before reporting stable performance claims. Short smoke runs validate workload counters and reporting only and must be labeled as such.
 
 For archived runs, set `BATTLESCALE_SOURCE_REVISION` to the checked-out source revision before launching the player. Preserve each scenario's three output files together with the exact command and player build; use separate output directories when comparing builds.

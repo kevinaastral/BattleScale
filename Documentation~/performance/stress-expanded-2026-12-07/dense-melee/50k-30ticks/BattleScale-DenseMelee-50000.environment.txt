@@ -1,0 +1,24 @@
+﻿Unity: 6000.5.11f1
+Build: 8f35e7b1c3344d08b4132a8cc628edd5
+Source revision: 35ef734017096429de8e9fe80e9cbf382a5ee8fc
+OS: Windows 11  (10.0.26300)
+CPU: 12th Gen Intel(R) Core(TM) i5-12600KF (16 logical processors)
+RAM MB: 32581
+Graphics: Null
+Rendering: disabled (headless)
+Scenario: DenseMelee
+Units configured: 50000
+Active units team 0/1: 25000/25000
+Off-lane observer units team 0/1: 0/0
+Warmup ticks: 0
+Sample ticks: 30
+Opening orders accepted: 0
+Per-phase profiling: disabled
+Configuration: two opposing infantry formations start combat with a 12 m edge gap; default infantry health/damage/range/cooldown
+Tick seconds: 0.05
+Grid cell width meters: 2
+Map bounds min/max: (-214.400,-98.500) / (214.400,98.500)
+Squad 0 role/team/kind/count/columns/spacing/center/destination: active/0/Infantry/25000/159/1.000/(-85.400,0.000)/(-85.400,0.000)
+Squad 1 role/team/kind/count/columns/spacing/center/destination: active/1/Infantry/25000/159/1.000/(85.400,0.000)/(85.400,0.000)
+Measurements: BattleSimulation.StepMilliseconds, GridBuildMilliseconds, CandidatesExamined, GC allocated bytes per calling thread; attacks and population sampled from BattleFrame.
+Raw data: BattleScale-DenseMelee-50000.csv

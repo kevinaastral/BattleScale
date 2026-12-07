@@ -1,0 +1,21 @@
+﻿Scenario: RangedWarfare
+Units configured: 50000
+Units active in scenario: 50000
+Warmup ticks: 0
+Measured ticks: 30
+Accepted opening orders: 0
+Tick P50/P95/P99 ms: 1806.7074 / 2135.5007 / 2241.2880
+Grid P50/P95/P99 ms: 6.0362 / 6.8034 / 6.8237
+Query candidates P50/P95/P99: 154189771 / 183333797 / 185014269
+Managed bytes per Tick P50/P95/P99: 0 / 0 / 0
+Alive team 0 min/max: 24843 / 25000
+Alive team 1 min/max: 24843 / 25000
+Total attacks team 0/1: 942 / 942
+Infantry attacks team 0/1: 0 / 0
+Archer attacks team 0/1: 942 / 942
+Ongoing samples: 30
+Terminal samples: 0
+NotStarted samples: 0
+Samples with SingleFile squads: 0; peak active SingleFile units team 0/1: 0 / 0
+Samples with Reforming squads: 0
+Gate crossings: not applicable

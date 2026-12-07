@@ -1,0 +1,28 @@
+﻿Unity: 6000.5.11f1
+Build: 8f35e7b1c3344d08b4132a8cc628edd5
+Source revision: 35ef734017096429de8e9fe80e9cbf382a5ee8fc
+OS: Windows 11  (10.0.26300)
+CPU: 12th Gen Intel(R) Core(TM) i5-12600KF (16 logical processors)
+RAM MB: 32581
+Graphics: Null
+Rendering: disabled (headless)
+Scenario: Chokepoint
+Units configured: 50000
+Active units team 0/1: 100/100
+Off-lane observer units team 0/1: 24900/24900
+Warmup ticks: 0
+Sample ticks: 1800
+Opening orders accepted: 2
+Per-phase profiling: disabled
+Configuration: up to 100 routed units per side cross the tested 3 m gate setup; remaining units are labeled off-lane observers; combat disabled
+Tick seconds: 0.05
+Grid cell width meters: 2
+Map bounds min/max: (-166.400,-171.500) / (166.400,171.500)
+Wall 0 min/max: (-2.000,-171.500) / (2.000,2.000)
+Wall 1 min/max: (-2.000,5.000) / (2.000,171.500)
+Squad 0 role/team/kind/count/columns/spacing/center/destination: active/0/Infantry/100/10/1.000/(-31.000,0.000)/(17.000,-6.000)
+Squad 1 role/team/kind/count/columns/spacing/center/destination: active/1/Infantry/100/10/1.000/(31.000,0.000)/(-17.000,6.000)
+Squad 2 role/team/kind/count/columns/spacing/center/destination: observer/0/Infantry/24900/158/1.000/(-82.900,-88.000)/(-82.900,-88.000)
+Squad 3 role/team/kind/count/columns/spacing/center/destination: observer/1/Infantry/24900/158/1.000/(82.900,88.000)/(82.900,88.000)
+Measurements: BattleSimulation.StepMilliseconds, GridBuildMilliseconds, CandidatesExamined, GC allocated bytes per calling thread; attacks and population sampled from BattleFrame.
+Raw data: BattleScale-Chokepoint-50000.csv

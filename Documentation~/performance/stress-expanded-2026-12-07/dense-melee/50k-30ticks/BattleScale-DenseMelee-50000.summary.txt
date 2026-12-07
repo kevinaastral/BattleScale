@@ -1,0 +1,21 @@
+﻿Scenario: DenseMelee
+Units configured: 50000
+Units active in scenario: 50000
+Warmup ticks: 0
+Measured ticks: 30
+Accepted opening orders: 0
+Tick P50/P95/P99 ms: 1822.8517 / 2086.2199 / 2113.3876
+Grid P50/P95/P99 ms: 5.9223 / 7.3892 / 16.6680
+Query candidates P50/P95/P99: 155588620 / 162178253 / 182346787
+Managed bytes per Tick P50/P95/P99: 0 / 0 / 0
+Alive team 0 min/max: 24999 / 25000
+Alive team 1 min/max: 24999 / 25000
+Total attacks team 0/1: 327 / 327
+Infantry attacks team 0/1: 327 / 327
+Archer attacks team 0/1: 0 / 0
+Ongoing samples: 30
+Terminal samples: 0
+NotStarted samples: 0
+Samples with SingleFile squads: 0; peak active SingleFile units team 0/1: 0 / 0
+Samples with Reforming squads: 0
+Gate crossings: not applicable

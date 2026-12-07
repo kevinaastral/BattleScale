@@ -1,0 +1,19 @@
+﻿Unity: 6000.5.11f1
+Build GUID: a0d32c15bd8c4e8d9bedb4cc11fa181f
+Source revision: c8b8c40e26117060922c7a7116f914d6a0bb2e9e
+Platform: WindowsPlayer
+OS: Windows 11  (10.0.26300)
+CPU: 12th Gen Intel(R) Core(TM) i5-12600KF (16 logical processors)
+RAM MB: 32581
+Graphics: Direct3D12 / AMD Radeon RX 7800 XT
+Rendering: headful Windows Player; frame intervals measured between Update starts
+Window requested/actual: 1280x720 / 1280x720
+VSync count: 0
+Requested target FPS: 60
+Effective targetFrameRate: 60
+Warmup/sample seconds: 10.0000 / 60.0000
+Units: 1000
+Map min/max: (-60.5000,-41.0000) / (60.5000,41.0000)
+Squad 0 team 0 units 500 center (-28.5000,-13.5000) order (28.5000,-13.5000)
+Squad 1 team 1 units 500 center (28.5000,13.5000) order (-28.5000,13.5000)
+FrameMilliseconds is wall time between rendered-frame Update starts; StepMilliseconds is measured inside BattleSimulation.Step and is reported separately.

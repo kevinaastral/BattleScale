@@ -31,6 +31,10 @@ Create repository Actions secrets in **Settings → Secrets and variables → Ac
 
 Use the secret set matching the account's license. GameCI's current [activation guide](https://game.ci/docs/github/activation/) describes creating the license and adding the secrets. The repository owner must configure them; this workflow does not create or change secrets. GameCI's [Test Runner](https://game.ci/docs/github/test-runner/) and [Builder](https://game.ci/docs/github/builder/) v4 guides document the action inputs and artifact flow.
 
+## Repository license
+
+The repository's MIT license applies to BattleScale-authored source code, documentation, benchmark data, and original procedural sample assets. Unity and package dependencies retain their own terms and are not relicensed by BattleScale's MIT license.
+
 ## Local reproduction from a clean clone
 
 Run these PowerShell commands from the repository root. They create the same consumer layout as CI and preserve the sample's Unity `.meta` files during import:
@@ -67,4 +71,4 @@ The editor must have Windows Standalone build support installed. The sample buil
 
 The CI job uses a headless Editor and verifies compile, Edit Mode tests, and Player build. It does not run a visible desktop smoke test, GPU timing, rendered performance suite, or the recorded performance matrices. Windows build output is generated in CI but is not committed or attached to a release.
 
-Still pending for M10 are configuring the Unity license secrets and obtaining a successful remote workflow run, the repository license decision, the narrated or captioned approximately 90-second project video, and an explicit public release publication decision. These workflow artifacts do not decide or perform those release steps.
+Still pending for M10 are configuring the Unity license secrets and obtaining a successful remote workflow run, the narrated or captioned approximately 90-second project video, and an explicit public release publication decision. These workflow artifacts do not decide or perform those release steps.

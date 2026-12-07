@@ -3,8 +3,22 @@ name: Unity CI
 on:
   push:
     branches: [main]
+    paths:
+      - 'Runtime/**'
+      - 'Tests/**'
+      - 'Samples~/BattlefieldDemo/**'
+      - '.github/consumer/**'
+      - 'package.json'
+      - '.github/workflows/unity-ci.yml'
   pull_request:
     branches: [main]
+    paths:
+      - 'Runtime/**'
+      - 'Tests/**'
+      - 'Samples~/BattlefieldDemo/**'
+      - '.github/consumer/**'
+      - 'package.json'
+      - '.github/workflows/unity-ci.yml'
   workflow_dispatch:
 
 permissions:

@@ -75,7 +75,7 @@ Open `Assets/Samples/BattleScale/<package-version>/Battlefield Demo/Scenes/Battl
 - Infantry, archer, and Guardian combat with range, cooldowns, direct armor mitigation, same-tick damage, casualty removal, and a battle outcome.
 - A visible Tick order, a narrow public substitution boundary, Edit Mode regression coverage, and archived benchmark data.
 
-BattleScale has progressed beyond its first M0–M3 package delivery through M9 combat, performance, and presentation work. The [roadmap](Documentation~/project-roadmap.md) separates completed evidence from remaining work: the deferred GameObject-versus-instancing comparison, Unity license setup and a successful remote CI run, repository license selection, and the proposed 90-second video/release acceptance. The latest remote workflow run reached GameCI license activation but could not run Unity tests or build the Player because license secrets were empty. The workflow now pins GameCI CLI v0.1.77 and uses the documented coverage environment setting; the remote tests have not passed yet. The 10,000-unit fixed-control result remains a movement-only measurement with rendering and combat disabled; its archived Tick P95 is 55.17 ms, above the 50 ms budget for 20 Hz. Other workload results use their own configurations and are not interchangeable with that control.
+BattleScale has progressed beyond its first M0–M3 package delivery through M9 combat, performance, and presentation work. The [roadmap](Documentation~/project-roadmap.md) separates completed evidence from remaining work: the deferred GameObject-versus-instancing comparison, Unity license setup and a successful remote CI run, and the proposed 90-second video/release acceptance. The latest remote workflow run reached GameCI license activation but could not run Unity tests or build the Player because license secrets were empty. The workflow now pins GameCI CLI v0.1.77 and uses the documented coverage environment setting; the remote tests have not passed yet. The 10,000-unit fixed-control result remains a movement-only measurement with rendering and combat disabled; its archived Tick P95 is 55.17 ms, above the 50 ms budget for 20 Hz. Other workload results use their own configurations and are not interchangeable with that control.
 
 ## Tests and measurements
 
@@ -99,4 +99,8 @@ Documentation~/                  Design, roadmap, GIF, and benchmark evidence
 package.json                     Unity Package Manager metadata
 ```
 
-Author: Kevin Astral. A repository license has not yet been selected; public availability alone does not grant reuse rights.
+## License
+
+BattleScale-authored source code, documentation, benchmark data, and original procedural sample assets are licensed under the [MIT License](LICENSE). Unity and package dependencies retain their own terms; this license does not relicense third-party software.
+
+Author: Kevin Astral.

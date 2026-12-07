@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "displayName": "BattleScale",
   "description": "A data-oriented Unity simulation core for large RTS armies with an optional playable sample.",
+  "license": "MIT",
   "unity": "6000.5",
   "author": {
     "name": "Kevin Astral"

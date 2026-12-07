@@ -16,11 +16,9 @@ These artifacts are CI evidence and review downloads; the workflow does not publ
 
 ## Latest remote run
 
-Remote run [47846157635](https://github.com/kevinaastral/BattleScale/actions/runs/47846157635) on commit `8a70a8b` did **not** reach Unity in either Edit Mode test step. Both stopped with `Unknown argument: noCoverageEnabled`. The Windows build step separately reported missing Unity license/serial secrets.
+The latest authoritative remote run is [47858381332](https://github.com/kevinaastral/BattleScale/actions/runs/47858381332) on commit `ab98f1f`. Its logs show GameCI CLI `v0.1.77` ran without a `--no-coverageEnabled` argument. Both Edit Mode steps reached GameCI license activation, then failed because the Unity license secrets were empty; Unity Test Runner did not run, so this is not a remote test pass or test failure. The Windows build also failed because no Unity license or serial was configured.
 
-These are two independent failures. Current [GameCI Test Runner guidance](https://game.ci/docs/github/test-runner/) and the [v4.4.0 release notes](https://github.com/game-ci/unity-test-runner/releases/tag/v4.4.0) say `coverageEnabled: false` requires `unity-test-runner` v4.4.0 or later and a GameCI CLI release newer than v0.1.77. The [public CLI releases](https://github.com/game-ci/cli/releases) page still lists v0.1.77 as the latest release. The runner's `noCoverageEnabled` argument is therefore rejected before Unity starts; adding license secrets alone would address the build's license failure but would not make the test steps runnable. Keep coverage disabled, as the workflow does, until a compatible CLI release or another documented and validated workaround is available.
-
-This remote failure is separate from local validation: a fresh consuming Unity project previously passed 57/57 core and 2/2 demo Edit Mode tests, and its Windows Player built and batch-started locally. Those local results do not make the remote workflow passing.
+The workflow pins `cliVersion: v0.1.77` and sets `GAME_CI_COVERAGE_ENABLED: 'false'` in each test step's environment. It omits the `coverageEnabled: false` action input because that input generated an unsupported `--no-coverageEnabled` argument in the prior run. This is the current documented workaround. The remaining CI blocker is to configure the appropriate Unity license secrets and obtain a successful workflow run; local validation remains separate evidence. A fresh consuming Unity project passed 57/57 core and 2/2 demo Edit Mode tests, and its Windows Player built and batch-started locally. Those local results do not make the remote workflow passing.
 
 ## Required Unity license secrets
 
@@ -69,4 +67,4 @@ The editor must have Windows Standalone build support installed. The sample buil
 
 The CI job uses a headless Editor and verifies compile, Edit Mode tests, and Player build. It does not run a visible desktop smoke test, GPU timing, rendered performance suite, or the recorded performance matrices. Windows build output is generated in CI but is not committed or attached to a release.
 
-Still pending for M10 are a compatible GameCI CLI/test-runner path for `coverageEnabled: false`, configuring the Unity license secrets for the build, and a passing remote workflow run, the repository license decision, the narrated or captioned approximately 90-second project video, and an explicit public release publication decision. These workflow artifacts do not decide or perform those release steps.
+Still pending for M10 are configuring the Unity license secrets and obtaining a successful remote workflow run, the repository license decision, the narrated or captioned approximately 90-second project video, and an explicit public release publication decision. These workflow artifacts do not decide or perform those release steps.

@@ -1,0 +1,20 @@
+﻿Scenario: DenseMelee
+Units configured: 1000
+Motion backend: Serial C# (snapshot source)
+Measured query centers: 128
+Warmup passes per radius: 1
+Measured passes per radius: 5
+Grid build milliseconds: 0.1193
+Radius 2.000100 m grid query P50/P95/P99 ms: 0.0273 / 0.0641 / 0.0641
+Radius 2.000100 m brute query P50/P95/P99 ms: 0.6873 / 0.8310 / 0.8310
+Radius 2.000100 m grid candidates per pass: 512
+Radius 2.000100 m brute candidates per pass: 128000
+Radius 2.000100 m matched results per pass: 150
+Radius 32.000000 m grid query P50/P95/P99 ms: 0.6570 / 0.6599 / 0.6599
+Radius 32.000000 m brute query P50/P95/P99 ms: 0.7543 / 0.7883 / 0.7883
+Radius 32.000000 m grid candidates per pass: 50720
+Radius 32.000000 m brute candidates per pass: 128000
+Radius 32.000000 m matched results per pass: 40460
+Result parity: exact unit-row set equality for every center, radius and measured/warmup pass
+Timing unit: milliseconds for all 128 query centers in one pass
+Candidate counts include rows examined before the exact radius filter

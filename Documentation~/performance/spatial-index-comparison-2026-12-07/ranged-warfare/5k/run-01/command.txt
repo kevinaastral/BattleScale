@@ -1,0 +1,1 @@
+﻿BattleScale.exe -batchmode -nographics -benchSpatialCompare -benchUnits 5000 -benchScenario ranged-warfare -benchOutput Documentation~\performance\spatial-index-comparison-2026-12-07\ranged-warfare\5k\run-01

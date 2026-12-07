@@ -1,0 +1,1 @@
+﻿BattleScale.exe -batchmode -nographics -benchSpatialCompare -benchUnits 10000 -benchScenario chokepoint -benchOutput Documentation~\performance\spatial-index-comparison-2026-12-07\chokepoint\10k\run-01

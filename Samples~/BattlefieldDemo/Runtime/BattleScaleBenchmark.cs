@@ -1,4 +1,5 @@
 using System;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -11,6 +12,12 @@ namespace BattleScale.UnityHost
     internal static class BattleScaleBenchmark
     {
         private const int CommandInterval = 100;
+        private const int SpatialQueryCenterCount = 128;
+        private const int SpatialQueryWarmupPasses = 1;
+        private const int SpatialQueryMeasuredPasses = 5;
+        // Mirrors UnitAvoidance's swept-collision broad phase: body diameter + two ticks of max travel + epsilon.
+        private const float AvoidanceQueryRadius = 2 * BattlefieldMap.UnitRadius + 2 * 12 * BattleSimulation.TickSeconds + 0.0001f;
+        private const float CombatSightRadius = 32f;
 
         private enum Scenario
         {
@@ -71,6 +78,26 @@ namespace BattleScale.UnityHost
             string[] args = Environment.GetCommandLineArgs();
             if (Array.IndexOf(args, "-benchRendered") >= 0)
                 return false;
+            if (Array.IndexOf(args, "-benchSpatialCompare") >= 0)
+            {
+                try
+                {
+                    string unitValue = Argument(args, "-benchUnits");
+                    if (!int.TryParse(unitValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out int units))
+                        throw new ArgumentException("-benchSpatialCompare requires one -benchUnits value.");
+                    Scenario scenario = ParseScenario(Argument(args, "-benchScenario"));
+                    string output = Argument(args, "-benchOutput") ?? Path.Combine(Environment.CurrentDirectory, "SpatialComparison");
+                    RunSpatialComparison(scenario, units, output);
+                    Debug.Log($"BattleScale spatial query comparison saved to {Path.GetFullPath(output)}");
+                    Application.Quit(0);
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception);
+                    Application.Quit(1);
+                }
+                return true;
+            }
             string unitArg = Argument(args, "-benchUnits");
             if (unitArg == null)
                 return false;
@@ -234,6 +261,229 @@ namespace BattleScale.UnityHost
                 File.WriteAllText(Path.Combine(outputDirectory, name + ".profile.summary.txt"), ProfileSummary(samples), Encoding.UTF8);
             }
         }
+
+        private static void RunSpatialComparison(Scenario scenario, int unitCount, string outputDirectory)
+        {
+            if (scenario == Scenario.Control || unitCount < 4 || unitCount % 2 != 0)
+                throw new ArgumentOutOfRangeException(nameof(unitCount), "Spatial comparison requires an even unit count and one of the four named scenarios.");
+
+            ScenarioSetup setup = CreateScenario(scenario, unitCount);
+            using var battle = new BattleSimulation(setup.Spawns, setup.Map);
+            if (setup.StartsBattle && !battle.StartBattle())
+                throw new InvalidOperationException("Scenario failed to start combat.");
+
+            BattleFrame frame = battle.ReadFrame();
+            float2[] centers = CreateQueryCenters(setup.Map);
+            int resultSetLength = checked(centers.Length * frame.Positions.Length);
+            var gridHits = new bool[resultSetLength];
+            var bruteHits = new bool[resultSetLength];
+            float[] radii = { AvoidanceQueryRadius, CombatSightRadius };
+            var gridMilliseconds = new double[radii.Length][];
+            var bruteMilliseconds = new double[radii.Length][];
+            var gridCandidates = new long[radii.Length][];
+            var bruteCandidates = new long[radii.Length][];
+            var gridResults = new int[radii.Length][];
+            var bruteResults = new int[radii.Length][];
+            for (int radiusIndex = 0; radiusIndex < radii.Length; radiusIndex++)
+            {
+                int measured = SpatialQueryMeasuredPasses;
+                gridMilliseconds[radiusIndex] = new double[measured];
+                bruteMilliseconds[radiusIndex] = new double[measured];
+                gridCandidates[radiusIndex] = new long[measured];
+                bruteCandidates[radiusIndex] = new long[measured];
+                gridResults[radiusIndex] = new int[measured];
+                bruteResults[radiusIndex] = new int[measured];
+                for (int pass = 0; pass < SpatialQueryWarmupPasses + measured; pass++)
+                {
+                    SpatialQueryPass result = MeasureSpatialQueries(frame, centers, radii[radiusIndex], gridHits, bruteHits);
+                    if (pass < SpatialQueryWarmupPasses)
+                        continue;
+
+                    int sample = pass - SpatialQueryWarmupPasses;
+                    gridMilliseconds[radiusIndex][sample] = result.GridMilliseconds;
+                    bruteMilliseconds[radiusIndex][sample] = result.BruteMilliseconds;
+                    gridCandidates[radiusIndex][sample] = result.GridCandidates;
+                    bruteCandidates[radiusIndex][sample] = result.BruteCandidates;
+                    gridResults[radiusIndex][sample] = result.GridResults;
+                    bruteResults[radiusIndex][sample] = result.BruteResults;
+                }
+            }
+
+            Directory.CreateDirectory(outputDirectory);
+            string scenarioName = ScenarioName(scenario);
+            string name = $"BattleScale-SpatialCompare-{scenarioName}-{unitCount}";
+            string csvPath = Path.Combine(outputDirectory, name + ".csv");
+            File.WriteAllText(csvPath, SpatialComparisonCsv(radii, gridMilliseconds, bruteMilliseconds,
+                gridCandidates, bruteCandidates, gridResults, bruteResults), new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(outputDirectory, name + ".summary.txt"), SpatialComparisonSummary(
+                scenario, unitCount, frame.GridBuildMilliseconds, radii, gridMilliseconds, bruteMilliseconds,
+                gridCandidates, bruteCandidates, gridResults, bruteResults), Encoding.UTF8);
+            File.WriteAllText(Path.Combine(outputDirectory, name + ".environment.txt"), SpatialComparisonEnvironment(
+                scenario, unitCount, setup, csvPath), Encoding.UTF8);
+            string outputArgument = Argument(Environment.GetCommandLineArgs(), "-benchOutput") ?? "SpatialComparison";
+            File.WriteAllText(Path.Combine(outputDirectory, "command.txt"),
+                $"BattleScale.exe -batchmode -nographics -benchSpatialCompare -benchUnits {Invariant(unitCount)} " +
+                $"-benchScenario {ScenarioArgument(scenario)} -benchOutput {outputArgument}\n", Encoding.UTF8);
+        }
+
+        private readonly struct SpatialQueryPass
+        {
+            public readonly double GridMilliseconds;
+            public readonly double BruteMilliseconds;
+            public readonly long GridCandidates;
+            public readonly long BruteCandidates;
+            public readonly int GridResults;
+            public readonly int BruteResults;
+
+            public SpatialQueryPass(double gridMilliseconds, double bruteMilliseconds,
+                long gridCandidates, long bruteCandidates, int gridResults, int bruteResults)
+            {
+                GridMilliseconds = gridMilliseconds;
+                BruteMilliseconds = bruteMilliseconds;
+                GridCandidates = gridCandidates;
+                BruteCandidates = bruteCandidates;
+                GridResults = gridResults;
+                BruteResults = bruteResults;
+            }
+        }
+
+        private static SpatialQueryPass MeasureSpatialQueries(BattleFrame frame, float2[] centers, float radius,
+            bool[] gridHits, bool[] bruteHits)
+        {
+            double radiusSquared = (double)radius * radius;
+            long gridCandidates = 0;
+            long bruteCandidates = 0;
+            int gridResultCount = 0;
+            int bruteResultCount = 0;
+            long gridStart = Stopwatch.GetTimestamp();
+            for (int centerIndex = 0; centerIndex < centers.Length; centerIndex++)
+            {
+                float2 center = centers[centerIndex];
+                int offset = centerIndex * frame.Positions.Length;
+                Array.Clear(gridHits, offset, frame.Positions.Length);
+                var query = frame.QueryRadius(center, radius);
+                int queryCount = 0;
+                while (query.MoveNext())
+                {
+                    int row = query.Current;
+                    if (gridHits[offset + row])
+                        throw new InvalidOperationException($"Grid query returned duplicate row {row} at radius {radius}.");
+                    gridHits[offset + row] = true;
+                    queryCount++;
+                }
+                gridCandidates += query.CandidatesExamined;
+                gridResultCount += queryCount;
+            }
+            double gridMilliseconds = (Stopwatch.GetTimestamp() - gridStart) * (1000d / Stopwatch.Frequency);
+
+            long bruteStart = Stopwatch.GetTimestamp();
+            for (int centerIndex = 0; centerIndex < centers.Length; centerIndex++)
+            {
+                float2 center = centers[centerIndex];
+                int offset = centerIndex * frame.Positions.Length;
+                Array.Clear(bruteHits, offset, frame.Positions.Length);
+                double2 queryCenter = center;
+                for (int row = 0; row < frame.Positions.Length; row++)
+                {
+                    double2 delta = (double2)frame.Positions[row] - queryCenter;
+                    if (math.lengthsq(delta) <= radiusSquared)
+                    {
+                        bruteHits[offset + row] = true;
+                        bruteResultCount++;
+                    }
+                    bruteCandidates++;
+                }
+            }
+            double bruteMilliseconds = (Stopwatch.GetTimestamp() - bruteStart) * (1000d / Stopwatch.Frequency);
+
+            // Keep exact parity checking outside both timers and compare corresponding centers.
+            for (int centerIndex = 0; centerIndex < centers.Length; centerIndex++)
+            {
+                float2 center = centers[centerIndex];
+                int offset = centerIndex * frame.Positions.Length;
+                for (int row = 0; row < frame.Positions.Length; row++)
+                    if (gridHits[offset + row] != bruteHits[offset + row])
+                        throw new InvalidOperationException($"Grid/brute radius-query results differ at radius {radius}, center {center}, row {row}.");
+            }
+            return new SpatialQueryPass(gridMilliseconds, bruteMilliseconds, gridCandidates,
+                bruteCandidates, gridResultCount, bruteResultCount);
+        }
+
+        private static float2[] CreateQueryCenters(BattlefieldMap map)
+        {
+            const int columns = 16;
+            const int rows = SpatialQueryCenterCount / columns;
+            var centers = new float2[SpatialQueryCenterCount];
+            float2 extent = map.Max - map.Min;
+            for (int y = 0; y < rows; y++)
+                for (int x = 0; x < columns; x++)
+                    centers[y * columns + x] = map.Min + extent * new float2((x + 0.5f) / columns, (y + 0.5f) / rows);
+            return centers;
+        }
+
+        private static string SpatialComparisonCsv(float[] radii, double[][] gridMilliseconds, double[][] bruteMilliseconds,
+            long[][] gridCandidates, long[][] bruteCandidates, int[][] gridResults, int[][] bruteResults)
+        {
+            var csv = new StringBuilder("RadiusMeters,MeasuredPass,QueryCenters,GridMilliseconds,BruteMilliseconds,GridCandidatesExamined,BruteCandidatesExamined,GridResultCount,BruteResultCount,ResultSetsMatched\n");
+            for (int radiusIndex = 0; radiusIndex < radii.Length; radiusIndex++)
+                for (int pass = 0; pass < SpatialQueryMeasuredPasses; pass++)
+                {
+                    csv.Append(Format(radii[radiusIndex])).Append(',').Append(Invariant(pass + 1)).Append(',')
+                        .Append(Invariant(SpatialQueryCenterCount)).Append(',').Append(Format(gridMilliseconds[radiusIndex][pass])).Append(',')
+                        .Append(Format(bruteMilliseconds[radiusIndex][pass])).Append(',')
+                        .Append(Invariant(gridCandidates[radiusIndex][pass])).Append(',')
+                        .Append(Invariant(bruteCandidates[radiusIndex][pass])).Append(',')
+                        .Append(Invariant(gridResults[radiusIndex][pass])).Append(',')
+                        .Append(Invariant(bruteResults[radiusIndex][pass])).Append(",true\n");
+                }
+            return csv.ToString();
+        }
+
+        private static string SpatialComparisonSummary(Scenario scenario, int units, double buildMilliseconds,
+            float[] radii, double[][] gridMilliseconds, double[][] bruteMilliseconds, long[][] gridCandidates,
+            long[][] bruteCandidates, int[][] gridResults, int[][] bruteResults)
+        {
+            var summary = new StringBuilder()
+                .Append("Scenario: ").Append(ScenarioName(scenario)).Append('\n')
+                .Append("Units configured: ").Append(Invariant(units)).Append('\n')
+                .Append("Motion backend: Serial C# (snapshot source)\n")
+                .Append("Measured query centers: ").Append(Invariant(SpatialQueryCenterCount)).Append('\n')
+                .Append("Warmup passes per radius: ").Append(Invariant(SpatialQueryWarmupPasses)).Append('\n')
+                .Append("Measured passes per radius: ").Append(Invariant(SpatialQueryMeasuredPasses)).Append('\n')
+                .Append("Grid build milliseconds: ").Append(Format4(buildMilliseconds)).Append('\n');
+            for (int i = 0; i < radii.Length; i++)
+            {
+                summary.Append("Radius ").Append(Format(radii[i])).Append(" m grid query P50/P95/P99 ms: ")
+                    .Append(Format4(Percentile(gridMilliseconds[i], .50))).Append(" / ")
+                    .Append(Format4(Percentile(gridMilliseconds[i], .95))).Append(" / ")
+                    .Append(Format4(Percentile(gridMilliseconds[i], .99))).Append('\n')
+                    .Append("Radius ").Append(Format(radii[i])).Append(" m brute query P50/P95/P99 ms: ")
+                    .Append(Format4(Percentile(bruteMilliseconds[i], .50))).Append(" / ")
+                    .Append(Format4(Percentile(bruteMilliseconds[i], .95))).Append(" / ")
+                    .Append(Format4(Percentile(bruteMilliseconds[i], .99))).Append('\n')
+                    .Append("Radius ").Append(Format(radii[i])).Append(" m grid candidates per pass: ")
+                    .Append(Invariant(Percentile(gridCandidates[i], .50))).Append('\n')
+                    .Append("Radius ").Append(Format(radii[i])).Append(" m brute candidates per pass: ")
+                    .Append(Invariant(Percentile(bruteCandidates[i], .50))).Append('\n')
+                    .Append("Radius ").Append(Format(radii[i])).Append(" m matched results per pass: ")
+                    .Append(Invariant(Percentile(gridResults[i], .50))).Append('\n');
+            }
+            summary.Append("Result parity: exact unit-row set equality for every center, radius and measured/warmup pass\n")
+                .Append("Timing unit: milliseconds for all 128 query centers in one pass\n")
+                .Append("Candidate counts include rows examined before the exact radius filter\n");
+            return summary.ToString();
+        }
+
+        private static string SpatialComparisonEnvironment(Scenario scenario, int units, ScenarioSetup setup, string csvPath) =>
+            $"Unity: {Application.unityVersion}\nBuild: {Application.buildGUID}\nSource revision: {Revision()}\n" +
+            $"OS: {SystemInfo.operatingSystem}\nCPU: {SystemInfo.processorType} ({SystemInfo.processorCount} logical processors)\n" +
+            $"RAM MB: {SystemInfo.systemMemorySize}\nGraphics: {SystemInfo.graphicsDeviceType}\n" +
+            $"Rendering: {(SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null ? "disabled (headless)" : "graphics device active; rendered frame time is not measured")}\n" +
+            $"Scenario: {ScenarioName(scenario)}\nUnits configured: {Invariant(units)}\n" +
+            "Snapshot: initial deterministic BattleSimulation frame from CreateScenario; no Tick advanced\n" +
+            $"Grid cell width meters: 2\nMap bounds min/max: {Format2(setup.Map.Min)} / {Format2(setup.Map.Max)}\n" +
+            $"Query centers: {Invariant(SpatialQueryCenterCount)} evenly spaced over map bounds\n" +
+            $"Raw data: {Path.GetFileName(csvPath)}\n";
 
         internal sealed class ScenarioSetup
         {
@@ -608,6 +858,15 @@ namespace BattleScale.UnityHost
             Scenario.DenseMelee => "DenseMelee", Scenario.RangedWarfare => "RangedWarfare", _ => throw new ArgumentOutOfRangeException(nameof(scenario))
         };
 
+        private static string ScenarioArgument(Scenario scenario) => scenario switch
+        {
+            Scenario.OpenBattlefield => "open-battlefield",
+            Scenario.Chokepoint => "chokepoint",
+            Scenario.DenseMelee => "dense-melee",
+            Scenario.RangedWarfare => "ranged-warfare",
+            _ => throw new ArgumentOutOfRangeException(nameof(scenario))
+        };
+
         private static long Sum(int[] values) { long sum = 0; foreach (int value in values) sum += value; return sum; }
         private static int Min(int[] values) { int min = int.MaxValue; foreach (int value in values) min = Math.Min(min, value); return min; }
         private static int Max(int[] values) { int max = 0; foreach (int value in values) max = Math.Max(max, value); return max; }
@@ -618,6 +877,7 @@ namespace BattleScale.UnityHost
             CountOutcome(samples, BattleOutcome.Team1Wins) + CountOutcome(samples, BattleOutcome.Draw);
         private static long Percentile(long[] values, double percentile) { var sorted = (long[])values.Clone(); Array.Sort(sorted); return sorted[(int)Math.Ceiling(percentile * sorted.Length) - 1]; }
         private static double Percentile(double[] values, double percentile) { var sorted = (double[])values.Clone(); Array.Sort(sorted); return sorted[(int)Math.Ceiling(percentile * sorted.Length) - 1]; }
+        private static int Percentile(int[] values, double percentile) { var sorted = (int[])values.Clone(); Array.Sort(sorted); return sorted[(int)Math.Ceiling(percentile * sorted.Length) - 1]; }
         private static string Format(double value) => value.ToString("F6", CultureInfo.InvariantCulture);
         private static string Format4(double value) => value.ToString("F4", CultureInfo.InvariantCulture);
         private static string Format3(float value) => value.ToString("F3", CultureInfo.InvariantCulture);

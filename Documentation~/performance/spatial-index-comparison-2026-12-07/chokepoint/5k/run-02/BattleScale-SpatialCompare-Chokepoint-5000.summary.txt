@@ -1,0 +1,20 @@
+﻿Scenario: Chokepoint
+Units configured: 5000
+Motion backend: Serial C# (snapshot source)
+Measured query centers: 128
+Warmup passes per radius: 1
+Measured passes per radius: 5
+Grid build milliseconds: 0.5729
+Radius 2.000100 m grid query P50/P95/P99 ms: 0.0488 / 0.0563 / 0.0563
+Radius 2.000100 m brute query P50/P95/P99 ms: 3.8020 / 3.8374 / 3.8374
+Radius 2.000100 m grid candidates per pass: 1463
+Radius 2.000100 m brute candidates per pass: 640000
+Radius 2.000100 m matched results per pass: 498
+Radius 32.000000 m grid query P50/P95/P99 ms: 1.5666 / 1.5777 / 1.5777
+Radius 32.000000 m brute query P50/P95/P99 ms: 4.0683 / 4.1203 / 4.1203
+Radius 32.000000 m grid candidates per pass: 142604
+Radius 32.000000 m brute candidates per pass: 640000
+Radius 32.000000 m matched results per pass: 113187
+Result parity: exact unit-row set equality for every center, radius and measured/warmup pass
+Timing unit: milliseconds for all 128 query centers in one pass
+Candidate counts include rows examined before the exact radius filter

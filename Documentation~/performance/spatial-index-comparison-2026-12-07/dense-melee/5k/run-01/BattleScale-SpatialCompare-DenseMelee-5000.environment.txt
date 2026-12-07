@@ -1,0 +1,15 @@
+﻿Unity: 6000.5.11f1
+Build: 2f89d4c37cea4f659dd7f0aabe7c1638
+Source revision: 846f6024fd6da1dbc7df2c1cc53d36dddde48032b43308d14534da0e1d0269fa
+OS: Windows 11  (10.0.26300)
+CPU: 12th Gen Intel(R) Core(TM) i5-12600KF (16 logical processors)
+RAM MB: 32581
+Graphics: Null
+Rendering: disabled (headless)
+Scenario: DenseMelee
+Units configured: 5000
+Snapshot: initial deterministic BattleSimulation frame from CreateScenario; no Tick advanced
+Grid cell width meters: 2
+Map bounds min/max: (-105.400,-44.500) / (105.400,44.500)
+Query centers: 128 evenly spaced over map bounds
+Raw data: BattleScale-SpatialCompare-DenseMelee-5000.csv

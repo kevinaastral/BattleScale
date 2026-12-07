@@ -1,0 +1,1 @@
+﻿BattleScale.exe -batchmode -nographics -benchSpatialCompare -benchUnits 5000 -benchScenario open-battlefield -benchOutput Documentation~\performance\spatial-index-comparison-2026-12-07\open-battlefield\5k\run-02

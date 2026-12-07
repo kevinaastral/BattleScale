@@ -71,4 +71,4 @@ The editor must have Windows Standalone build support installed. The sample buil
 
 The CI job uses a headless Editor and verifies compile, Edit Mode tests, and Player build. It does not run a visible desktop smoke test, GPU timing, rendered performance suite, or the recorded performance matrices. Windows build output is generated in CI but is not committed or attached to a release.
 
-Still pending for M10 are configuring the Unity license secrets and obtaining a successful remote workflow run, the narrated or captioned approximately 90-second project video, and an explicit public release publication decision. These workflow artifacts do not decide or perform those release steps.
+Still pending for M10 are configuring the Unity license secrets and obtaining a successful remote workflow run, creating a downloadable Windows release asset, and an explicit public release publication decision. The README already includes the captioned 85.48-second overview GIF; a narrated MP4 can be added as an optional release asset later. These workflow artifacts do not decide or perform those release steps.

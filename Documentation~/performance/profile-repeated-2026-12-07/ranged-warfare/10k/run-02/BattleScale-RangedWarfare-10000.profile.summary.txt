@@ -1,0 +1,17 @@
+﻿Per-phase timings are opt-in instrumentation inside BattleSimulation.Step; timings are milliseconds.
+Simulation native payload bytes count UnitStore, UnitSpatialGrid, and active Jobs motion NativeArray element payload; allocator overhead is excluded.
+Unity total allocated/reserved memory are whole-Unity process values from Profiler.GetTotalAllocatedMemoryLong/GetTotalReservedMemoryLong, not simulation-native-only.
+Commands and path planning P50/P95/P99 ms: 0.0002 / 0.0005 / 0.0006
+Passage admission P50/P95/P99 ms: 0.0002 / 0.0003 / 0.0006
+Squad advance P50/P95/P99 ms: 0.0010 / 0.0016 / 0.0021
+Combat prepare P50/P95/P99 ms: 153.6195 / 163.4308 / 295.3569
+Unit motion and avoidance P50/P95/P99 ms: 34.1970 / 65.5040 / 82.0061
+Motion Job schedule P50/P95/P99 ms: 0.0059 / 0.0116 / 0.0157
+Motion Job completion wait P50/P95/P99 ms: 8.3834 / 10.1696 / 11.0474
+Combat resolve P50/P95/P99 ms: 0.1499 / 0.1985 / 0.5611
+Passage update P50/P95/P99 ms: 0.0002 / 0.0003 / 0.0006
+Formation recovery P50/P95/P99 ms: 0.0002 / 0.0005 / 0.0006
+Grid rebuild P50/P95/P99 ms: 1.0797 / 1.2394 / 1.3871
+Simulation native payload bytes P50/P95/P99: 1034140 / 1034140 / 1034140
+Unity total allocated bytes P50/P95/P99: 75844247 / 75844247 / 75844247
+Unity total reserved bytes P50/P95/P99: 148512768 / 148512768 / 148512768

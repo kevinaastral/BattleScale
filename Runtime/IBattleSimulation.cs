@@ -47,10 +47,12 @@ namespace BattleScale.Simulation
         public readonly double PassageUpdate;
         public readonly double FormationRecovery;
         public readonly double GridRebuild;
+        internal readonly double MotionJobSchedule;
+        internal readonly double MotionJobCompletionWait;
 
         internal TickPhaseTimings(double commandsAndPathPlanning, double passageAdmission, double squadAdvance,
             double combatPrepare, double unitMotionAndAvoidance, double combatResolve, double passageUpdate,
-            double formationRecovery, double gridRebuild)
+            double formationRecovery, double gridRebuild, double motionJobSchedule = 0, double motionJobCompletionWait = 0)
         {
             CommandsAndPathPlanning = commandsAndPathPlanning;
             PassageAdmission = passageAdmission;
@@ -61,6 +63,8 @@ namespace BattleScale.Simulation
             PassageUpdate = passageUpdate;
             FormationRecovery = formationRecovery;
             GridRebuild = gridRebuild;
+            MotionJobSchedule = motionJobSchedule;
+            MotionJobCompletionWait = motionJobCompletionWait;
         }
     }
 

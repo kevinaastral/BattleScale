@@ -1,0 +1,22 @@
+﻿Scenario: OpenBattlefield
+Units configured: 10000
+Units active in scenario: 10000
+Motion backend: Unity Jobs C#
+Warmup ticks: 0
+Measured ticks: 120
+Accepted opening orders: 2
+Tick P50/P95/P99 ms: 16.6080 / 17.1975 / 23.8728
+Grid P50/P95/P99 ms: 1.0615 / 1.1194 / 1.2139
+Query candidates P50/P95/P99: 962839 / 1026521 / 1028136
+Managed bytes per Tick P50/P95/P99: 0 / 0 / 0
+Alive team 0 min/max: 5000 / 5000
+Alive team 1 min/max: 5000 / 5000
+Total attacks team 0/1: 0 / 0
+Infantry attacks team 0/1: 0 / 0
+Archer attacks team 0/1: 0 / 0
+Ongoing samples: 0
+Terminal samples: 0
+NotStarted samples: 120
+Samples with SingleFile squads: 0; peak active SingleFile units team 0/1: 0 / 0
+Samples with Reforming squads: 0
+Gate crossings: not applicable

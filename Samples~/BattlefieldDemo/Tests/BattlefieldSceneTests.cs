@@ -39,6 +39,7 @@ namespace BattleScale.Demo.Tests
             yield return new EnterPlayMode();
             var host = Object.FindAnyObjectByType<BattleHost>();
             var camera = host.GetComponent<Camera>();
+            Assert.That(((BattleSimulation)host.Simulation).SelectedMotionBackend, Is.EqualTo(MotionBackend.Jobs));
             var frame = host.Frame;
             var counts = new int[2];
             for (int row = 0; row < frame.Positions.Length; row++)

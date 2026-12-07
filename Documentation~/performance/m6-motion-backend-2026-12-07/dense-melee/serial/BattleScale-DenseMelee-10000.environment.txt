@@ -1,0 +1,26 @@
+﻿Unity: 6000.5.11f1
+Build: fd35465f491e434e9624c707df629aab
+Source revision: unspecified (set BATTLESCALE_SOURCE_REVISION when collecting release evidence)
+OS: Windows 11  (10.0.26300)
+CPU: 12th Gen Intel(R) Core(TM) i5-12600KF (16 logical processors)
+RAM MB: 32581
+Graphics: Null
+Rendering: disabled (headless)
+Scenario: DenseMelee
+Units configured: 10000
+Active units team 0/1: 5000/5000
+Off-lane observer units team 0/1: 0/0
+Warmup ticks: 0
+Sample ticks: 120
+Opening orders accepted: 0
+Per-phase profiling: enabled
+Motion backend: serial C#
+Configuration: two opposing infantry formations start combat with a 12 m edge gap; default infantry health/damage/range/cooldown
+Tick seconds: 0.05
+Grid cell width meters: 2
+Map bounds min/max: (-126.400,-55.000) / (126.400,55.000)
+Squad 0 role/team/kind/count/columns/spacing/center/destination: active/0/Infantry/5000/71/1.000/(-41.400,0.000)/(-41.400,0.000)
+Squad 1 role/team/kind/count/columns/spacing/center/destination: active/1/Infantry/5000/71/1.000/(41.400,0.000)/(41.400,0.000)
+Measurements: BattleSimulation.StepMilliseconds, GridBuildMilliseconds, CandidatesExamined, GC allocated bytes per calling thread; attacks and population sampled from BattleFrame.
+Profile output additionally contains opt-in per-phase Step timings, simulation-owned NativeArray payload bytes, and Unity-wide total allocated/reserved memory. These runs are instrumented and are not directly comparable to unprofiled benchmark timings.
+Raw data: BattleScale-DenseMelee-10000.csv

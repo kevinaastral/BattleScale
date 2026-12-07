@@ -1,0 +1,18 @@
+﻿Scenario: Open Battlefield (two alternating cross-field movement orders)
+Units: 10000
+Warmup seconds: 10.0000
+Sample seconds: 60.0000
+Sampled frames: 259
+Sampled Ticks: 1036
+Accepted initial move orders: 2
+Measured travel meters team 0/1: 621.5996 / 621.5996
+Frame P50/P95/P99 ms: 231.9382 / 238.5399 / 240.9643
+Simulation Tick P50/P95/P99 ms: 57.1188 / 59.8183 / 61.4365
+Grid P50/P95/P99 ms: 1.1616 / 1.5817 / 1.9041
+Query candidates P50/P95/P99: 963561 / 1028279 / 1032074
+Managed bytes/Tick P50/P95/P99: 0 / 0 / 0
+Alive team 0 min/max: 5000 / 5000
+Alive team 1 min/max: 5000 / 5000
+Focused sampled frames: 259 / 259
+Window: 1280x720; requested 1280x720
+VSync count: 0; targetFrameRate: 60

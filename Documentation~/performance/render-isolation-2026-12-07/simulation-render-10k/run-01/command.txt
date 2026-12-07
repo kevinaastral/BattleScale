@@ -1,0 +1,6 @@
+Run: ordinary simulation-plus-rendering, 10,000 units; matched to the frozen render-only sample.
+
+Command: BattleScale.exe -benchRendered -benchUnits 10000 -benchWarmupSeconds 10 -benchSampleSeconds 60 -benchWidth 1280 -benchHeight 720 -benchVSync 0 -benchTargetFps 60 -benchOutput <this directory>
+Launch method: Start-Process -WindowStyle Hidden -PassThru -Wait; Player exit 0.
+
+Observed: 261 sampled frames, 1,046 sampled Ticks; every frame row reports 4 simulation ticks and WindowFocused=true. Frame P50/P95/P99: 230.2524 / 236.8441 / 241.7450 ms. LateUpdate CPU P50/P95/P99: 1.5872 / 2.1197 / 2.5415 ms. Simulation Tick P50/P95/P99: 56.9517 / 59.8727 / 62.2113 ms. This is one run and does not measure GPU execution.

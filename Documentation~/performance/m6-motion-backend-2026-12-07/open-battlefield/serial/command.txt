@@ -1,0 +1,1 @@
+BattleScale.exe -batchmode -nographics -benchUnits 10000 -benchScenario open-battlefield -benchWarmup 0 -benchTicks 120 -benchProfile -benchMotionBackend serial -benchOutput <fresh-output-directory>

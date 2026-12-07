@@ -1,0 +1,1 @@
+BattleScale.exe -batchmode -nographics -benchUnits 5000 -benchScenario open-battlefield -benchWarmup 0 -benchTicks 120 -benchMotionBackend serial -benchOutput Documentation~\performance\m6-backend-repeated-2026-12-07\open-battlefield\5k\serial\run-01

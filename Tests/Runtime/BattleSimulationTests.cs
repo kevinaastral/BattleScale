@@ -99,5 +99,19 @@ namespace BattleScale.Tests
             Assert.That(large, Is.GreaterThan(small));
 
         }
+
+        [Test]
+        public void JobsNativePayloadIncludesPersistentMotionBuffers()
+        {
+            const int members = 8;
+            var spawns = new[] { new SquadSpawn(0, default, members, 4, 1f) };
+            using var serial = new BattleSimulation(spawns);
+            using var jobs = new BattleSimulation(spawns, null, MotionBackend.Jobs);
+
+            long serialBytes = serial.ReadFrame().SimulationNativePayloadBytes;
+            long jobsBytes = jobs.ReadFrame().SimulationNativePayloadBytes;
+
+            Assert.That(jobsBytes - serialBytes, Is.GreaterThanOrEqualTo(members * 22 + 16));
+        }
     }
 }

@@ -25,6 +25,7 @@ namespace BattleScale.UnityHost
                     SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
                     throw new InvalidOperationException("Rendered benchmark requires an active graphics device; remove -nographics.");
 
+                bool renderOnly = Array.IndexOf(args, "-benchRenderOnly") >= 0;
                 int units = ReadInteger(args, "-benchUnits", 1000);
                 double warmupSeconds = ReadNumber(args, "-benchWarmupSeconds", 10);
                 double sampleSeconds = ReadNumber(args, "-benchSampleSeconds", 60);
@@ -42,15 +43,16 @@ namespace BattleScale.UnityHost
                     throw new ArgumentOutOfRangeException("benchmark configuration", "Use an even population >= 4, warmup 0..600 s, sample 1..600 s, resolution >= 320x200, target FPS -1 (unlimited) or 1..360, and VSync 0 or 1.");
 
                 var setup = BattleScaleBenchmark.CreateRenderedOpenBattlefield(units);
-                host.BeginRenderedBenchmark(setup.Spawns, setup.Map);
+                host.BeginRenderedBenchmark(setup.Spawns, setup.Map, measureCpuTime: true);
                 Screen.fullScreenMode = FullScreenMode.Windowed;
                 Screen.SetResolution(width, height, FullScreenMode.Windowed);
                 QualitySettings.vSyncCount = vSync;
                 Application.targetFrameRate = vSync == 0 ? targetFps : -1;
                 Application.runInBackground = true;
                 session = new Session(host, setup, units, warmupSeconds, sampleSeconds, width, height,
-                    targetFps, vSync, output);
-                Debug.Log($"BattleScale rendered benchmark started: {units} units, {width}x{height}, VSync={vSync}, target FPS={targetFps}, warmup={warmupSeconds:F1}s, sample={sampleSeconds:F1}s");
+                    targetFps, vSync, renderOnly, output);
+                string mode = renderOnly ? "frozen render only" : "simulation plus rendering";
+                Debug.Log($"BattleScale rendered benchmark started: {units} units, mode={mode}, {width}x{height}, VSync={vSync}, target FPS={targetFps}, warmup={warmupSeconds:F1}s, sample={sampleSeconds:F1}s");
             }
             catch (Exception exception)
             {
@@ -105,10 +107,11 @@ namespace BattleScale.UnityHost
             private const int CommandInterval = 100;
             private readonly BattleScaleBenchmark.ScenarioSetup setup;
             private readonly int units, width, height, targetFps, vSync;
+            private readonly bool renderOnly;
             private readonly double warmupSeconds, sampleSeconds;
             private readonly string outputDirectory;
             private readonly long startTimestamp;
-            private readonly double[] frameMilliseconds, frameElapsedSeconds;
+            private readonly double[] frameMilliseconds, renderCpuMilliseconds, frameElapsedSeconds;
             private readonly int[] ticksPerFrame;
             private readonly bool[] focusedFrames;
             private readonly double[] tickMilliseconds, gridMilliseconds, tickElapsedSeconds;
@@ -124,7 +127,7 @@ namespace BattleScale.UnityHost
 
             public Session(BattleHost host, BattleScaleBenchmark.ScenarioSetup setup, int units,
                 double warmupSeconds, double sampleSeconds, int width, int height, int targetFps, int vSync,
-                string outputDirectory)
+                bool renderOnly, string outputDirectory)
             {
                 this.setup = setup;
                 this.units = units;
@@ -134,6 +137,7 @@ namespace BattleScale.UnityHost
                 this.height = height;
                 this.targetFps = targetFps;
                 this.vSync = vSync;
+                this.renderOnly = renderOnly;
                 this.outputDirectory = outputDirectory;
                 startTimestamp = Stopwatch.GetTimestamp();
                 const int MaxSampledFramesPerSecond = 1000;
@@ -141,6 +145,7 @@ namespace BattleScale.UnityHost
                 int frameCapacity = checked((int)Math.Ceiling(sampleSeconds * capacityFps) + 8);
                 int tickCapacity = checked((int)Math.Ceiling(sampleSeconds * 80) + 32);
                 frameMilliseconds = new double[frameCapacity];
+                renderCpuMilliseconds = new double[frameCapacity];
                 frameElapsedSeconds = new double[frameCapacity];
                 ticksPerFrame = new int[frameCapacity];
                 focusedFrames = new bool[frameCapacity];
@@ -160,7 +165,9 @@ namespace BattleScale.UnityHost
                 long timestamp = Stopwatch.GetTimestamp();
                 double elapsedSeconds = (timestamp - startTimestamp) / (double)Stopwatch.Frequency;
                 if (previousFrameTimestamp != 0 && elapsedSeconds >= warmupSeconds && elapsedSeconds < warmupSeconds + sampleSeconds)
-                    RecordFrame(elapsedSeconds, (timestamp - previousFrameTimestamp) * (1000d / Stopwatch.Frequency), stepCount - previousFrameTickCount);
+                    RecordFrame(elapsedSeconds,
+                        (timestamp - previousFrameTimestamp) * (1000d / Stopwatch.Frequency),
+                        host.LastRenderCpuMilliseconds, stepCount - previousFrameTickCount);
                 previousFrameTimestamp = timestamp;
                 previousFrameTickCount = stepCount;
 
@@ -177,49 +184,57 @@ namespace BattleScale.UnityHost
                     return;
                 }
 
-                accumulator += Math.Min(Time.unscaledDeltaTime, 0.2f);
-                while (accumulator >= BattleSimulation.TickSeconds)
+                if (renderOnly)
                 {
-                    if (stepCount % CommandInterval == 0)
+                    host.SetRenderedInterpolation(1);
+                }
+                else
+                {
+                    accumulator += Math.Min(Time.unscaledDeltaTime, 0.2f);
+                    while (accumulator >= BattleSimulation.TickSeconds)
                     {
-                        bool outbound = (stepCount / CommandInterval) % 2 == 0;
-                        for (int squad = 0; squad < 2; squad++)
+                        if (stepCount % CommandInterval == 0)
                         {
-                            float2 destination = outbound
-                                ? setup.Destinations[squad]
-                                : setup.Spawns[squad].Center;
-                            host.Simulation.TryQueueMove(squad, destination);
+                            bool outbound = (stepCount / CommandInterval) % 2 == 0;
+                            for (int squad = 0; squad < 2; squad++)
+                            {
+                                float2 destination = outbound
+                                    ? setup.Destinations[squad]
+                                    : setup.Spawns[squad].Center;
+                                host.Simulation.TryQueueMove(squad, destination);
+                            }
                         }
+
+                        double stepElapsed = (Stopwatch.GetTimestamp() - startTimestamp) / (double)Stopwatch.Frequency;
+                        long before = GC.GetAllocatedBytesForCurrentThread();
+                        host.Simulation.Step();
+                        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                        BattleFrame frame = host.Frame;
+                        traveled0 += math.distance(previousCenter0, frame.GetSquad(0).Center);
+                        traveled1 += math.distance(previousCenter1, frame.GetSquad(1).Center);
+                        previousCenter0 = frame.GetSquad(0).Center;
+                        previousCenter1 = frame.GetSquad(1).Center;
+                        if (stepCount == 0)
+                            for (int squad = 0; squad < 2; squad++)
+                                if (frame.GetSquad(squad).MoveOrder == MoveOrderStatus.Accepted) acceptedOrders++;
+                        if (stepElapsed >= warmupSeconds && stepElapsed < warmupSeconds + sampleSeconds)
+                            RecordTick(frame, stepElapsed - warmupSeconds, allocated);
+
+                        stepCount++;
+                        accumulator -= BattleSimulation.TickSeconds;
                     }
 
-                    double stepElapsed = (Stopwatch.GetTimestamp() - startTimestamp) / (double)Stopwatch.Frequency;
-                    long before = GC.GetAllocatedBytesForCurrentThread();
-                    host.Simulation.Step();
-                    long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-                    BattleFrame frame = host.Frame;
-                    traveled0 += math.distance(previousCenter0, frame.GetSquad(0).Center);
-                    traveled1 += math.distance(previousCenter1, frame.GetSquad(1).Center);
-                    previousCenter0 = frame.GetSquad(0).Center;
-                    previousCenter1 = frame.GetSquad(1).Center;
-                    if (stepCount == 0)
-                        for (int squad = 0; squad < 2; squad++)
-                            if (frame.GetSquad(squad).MoveOrder == MoveOrderStatus.Accepted) acceptedOrders++;
-                    if (stepElapsed >= warmupSeconds && stepElapsed < warmupSeconds + sampleSeconds)
-                        RecordTick(frame, stepElapsed - warmupSeconds, allocated);
-
-                    stepCount++;
-                    accumulator -= BattleSimulation.TickSeconds;
+                    host.SetRenderedInterpolation((float)(accumulator / BattleSimulation.TickSeconds));
                 }
-
-                host.SetRenderedInterpolation((float)(accumulator / BattleSimulation.TickSeconds));
             }
 
-            private void RecordFrame(double elapsedSeconds, double milliseconds, int frameTicks)
+            private void RecordFrame(double elapsedSeconds, double milliseconds, double renderCpuMilliseconds, int frameTicks)
             {
                 if (frameCount >= frameMilliseconds.Length)
                     throw new InvalidOperationException("Rendered frame sample capacity exceeded (1000 frames/s); reduce sample duration or set a positive target frame cap.");
                 frameElapsedSeconds[frameCount] = elapsedSeconds - warmupSeconds;
                 frameMilliseconds[frameCount] = milliseconds;
+                this.renderCpuMilliseconds[frameCount] = renderCpuMilliseconds;
                 ticksPerFrame[frameCount] = frameTicks;
                 focusedFrames[frameCount] = Application.isFocused;
                 frameCount++;
@@ -241,8 +256,10 @@ namespace BattleScale.UnityHost
 
             private void Finish()
             {
-                if (frameCount < 2 || tickSampleCount == 0 || acceptedOrders < 2 ||
-                    traveled0 - sampleStartTravel0 < 0.25 || traveled1 - sampleStartTravel1 < 0.25)
+                if (frameCount < 2 ||
+                    (renderOnly && tickSampleCount != 0) ||
+                    (!renderOnly && (tickSampleCount == 0 || acceptedOrders < 2 ||
+                        traveled0 - sampleStartTravel0 < 0.25 || traveled1 - sampleStartTravel1 < 0.25)))
                     throw new InvalidOperationException($"Rendered workload invalid: frames={frameCount}, ticks={tickSampleCount}, accepted opening orders={acceptedOrders}, measured travel m team 0/1={Format4(traveled0 - sampleStartTravel0)}/{Format4(traveled1 - sampleStartTravel1)}.");
 
                 Directory.CreateDirectory(outputDirectory);
@@ -258,12 +275,14 @@ namespace BattleScale.UnityHost
 
             private string FramesCsv()
             {
-                var csv = new StringBuilder("SampleFrame,ElapsedSeconds,FrameMilliseconds,SimulationTicksInFrame,WindowFocused\n");
+                var csv = new StringBuilder("SampleFrame,ElapsedSeconds,FrameMilliseconds,LateUpdateCpuMilliseconds,SimulationTicksInFrame,WindowFocused,Mode\n");
                 for (int i = 0; i < frameCount; i++)
                     csv.Append(i.ToString(CultureInfo.InvariantCulture)).Append(',')
                         .Append(Format6(frameElapsedSeconds[i])).Append(',').Append(Format6(frameMilliseconds[i])).Append(',')
+                        .Append(Format6(renderCpuMilliseconds[i])).Append(',')
                         .Append(ticksPerFrame[i].ToString(CultureInfo.InvariantCulture)).Append(',')
-                        .Append(focusedFrames[i] ? "true" : "false").Append('\n');
+                        .Append(focusedFrames[i] ? "true" : "false").Append(',')
+                        .Append(renderOnly ? "render-only-frozen" : "simulation-and-rendering").Append('\n');
                 return csv.ToString();
             }
 
@@ -280,28 +299,44 @@ namespace BattleScale.UnityHost
                 return csv.ToString();
             }
 
-            private string Summary() =>
-                $"Scenario: Open Battlefield (two alternating cross-field movement orders)\nUnits: {units}\nWarmup seconds: {Format4(warmupSeconds)}\nSample seconds: {Format4(sampleSeconds)}\n" +
-                $"Sampled frames: {frameCount}\nSampled Ticks: {tickSampleCount}\nAccepted initial move orders: {acceptedOrders}\n" +
-                $"Measured travel meters team 0/1: {Format4(traveled0 - sampleStartTravel0)} / {Format4(traveled1 - sampleStartTravel1)}\n" +
-                $"Frame P50/P95/P99 ms: {Format4(PercentileDouble(frameMilliseconds, frameCount, .50))} / {Format4(PercentileDouble(frameMilliseconds, frameCount, .95))} / {Format4(PercentileDouble(frameMilliseconds, frameCount, .99))}\n" +
-                $"Simulation Tick P50/P95/P99 ms: {Format4(PercentileDouble(tickMilliseconds, tickSampleCount, .50))} / {Format4(PercentileDouble(tickMilliseconds, tickSampleCount, .95))} / {Format4(PercentileDouble(tickMilliseconds, tickSampleCount, .99))}\n" +
-                $"Grid P50/P95/P99 ms: {Format4(PercentileDouble(gridMilliseconds, tickSampleCount, .50))} / {Format4(PercentileDouble(gridMilliseconds, tickSampleCount, .95))} / {Format4(PercentileDouble(gridMilliseconds, tickSampleCount, .99))}\n" +
-                $"Query candidates P50/P95/P99: {PercentileLong(queryCandidates, tickSampleCount, .50)} / {PercentileLong(queryCandidates, tickSampleCount, .95)} / {PercentileLong(queryCandidates, tickSampleCount, .99)}\n" +
-                $"Managed bytes/Tick P50/P95/P99: {PercentileLong(allocatedBytes, tickSampleCount, .50)} / {PercentileLong(allocatedBytes, tickSampleCount, .95)} / {PercentileLong(allocatedBytes, tickSampleCount, .99)}\n" +
-                $"Alive team 0 min/max: {Min(alive0, tickSampleCount)} / {Max(alive0, tickSampleCount)}\nAlive team 1 min/max: {Min(alive1, tickSampleCount)} / {Max(alive1, tickSampleCount)}\n" +
-                $"Focused sampled frames: {CountFocusedFrames()} / {frameCount}\nWindow: {Screen.width}x{Screen.height}; requested {width}x{height}\nVSync count: {QualitySettings.vSyncCount}; targetFrameRate: {Application.targetFrameRate}\n";
+            private string Summary()
+            {
+                string tickStats = tickSampleCount == 0 ? "n/a" : Percentiles(tickMilliseconds, tickSampleCount);
+                string gridStats = tickSampleCount == 0 ? "n/a" : Percentiles(gridMilliseconds, tickSampleCount);
+                string candidateStats = tickSampleCount == 0 ? "n/a" : Percentiles(queryCandidates, tickSampleCount);
+                string allocationStats = tickSampleCount == 0 ? "n/a" : Percentiles(allocatedBytes, tickSampleCount);
+                string population = tickSampleCount == 0
+                    ? "n/a"
+                    : $"team 0 {Min(alive0, tickSampleCount)} / {Max(alive0, tickSampleCount)}; team 1 {Min(alive1, tickSampleCount)} / {Max(alive1, tickSampleCount)}";
+                return $"Scenario: Open Battlefield\nMode: {(renderOnly ? "render-only frozen snapshot (Simulation.Step skipped)" : "simulation plus rendering")}\nUnits: {units}\nWarmup seconds: {Format4(warmupSeconds)}\nSample seconds: {Format4(sampleSeconds)}\n" +
+                    $"Sampled frames: {frameCount}\nSampled Ticks: {tickSampleCount}\nAccepted initial move orders: {acceptedOrders}\n" +
+                    $"Measured travel meters team 0/1: {Format4(traveled0 - sampleStartTravel0)} / {Format4(traveled1 - sampleStartTravel1)}\n" +
+                    $"Frame P50/P95/P99 ms: {Percentiles(frameMilliseconds, frameCount)}\n" +
+                    $"LateUpdate CPU P50/P95/P99 ms: {Percentiles(renderCpuMilliseconds, frameCount)}\n" +
+                    $"Simulation Tick P50/P95/P99 ms: {tickStats}\nGrid P50/P95/P99 ms: {gridStats}\n" +
+                    $"Query candidates P50/P95/P99: {candidateStats}\nManaged bytes/Tick P50/P95/P99: {allocationStats}\n" +
+                    $"Alive unit ranges: {population}\nFocused sampled frames: {CountFocusedFrames()} / {frameCount}\n" +
+                    $"Window: {Screen.width}x{Screen.height}; requested {width}x{height}\nVSync count: {QualitySettings.vSyncCount}; targetFrameRate: {Application.targetFrameRate}\n" +
+                    "LateUpdate CPU time covers host-side drawing work, including unit transform preparation and render-command submission; it is not GPU execution time.\n";
+            }
+
+            private static string Percentiles(double[] values, int count) =>
+                $"{Format4(PercentileDouble(values, count, .50))} / {Format4(PercentileDouble(values, count, .95))} / {Format4(PercentileDouble(values, count, .99))}";
+
+            private static string Percentiles(long[] values, int count) =>
+                $"{PercentileLong(values, count, .50)} / {PercentileLong(values, count, .95)} / {PercentileLong(values, count, .99)}";
 
             private string EnvironmentInfo() =>
                 $"Unity: {Application.unityVersion}\nBuild GUID: {Application.buildGUID}\nSource revision: {Environment.GetEnvironmentVariable("BATTLESCALE_SOURCE_REVISION") ?? "unspecified"}\n" +
                 $"Platform: {Application.platform}\nOS: {SystemInfo.operatingSystem}\nCPU: {SystemInfo.processorType} ({SystemInfo.processorCount} logical processors)\nRAM MB: {SystemInfo.systemMemorySize}\n" +
                 $"Graphics: {SystemInfo.graphicsDeviceType} / {SystemInfo.graphicsDeviceName}\nRendering: headful Windows Player; frame intervals measured between Update starts\n" +
+                $"Mode: {(renderOnly ? "render-only frozen snapshot; simulation Steps skipped" : "simulation plus rendering")}\n" +
                 $"Window requested/actual: {width}x{height} / {Screen.width}x{Screen.height}\nVSync count: {QualitySettings.vSyncCount}\nRequested target FPS: {targetFps}\nEffective targetFrameRate: {Application.targetFrameRate}\n" +
                 $"Warmup/sample seconds: {Format4(warmupSeconds)} / {Format4(sampleSeconds)}\nUnits: {units}\n" +
                 $"Map min/max: {Format2(setup.Map.Min)} / {Format2(setup.Map.Max)}\n" +
                 $"Squad 0 team 0 units {setup.Spawns[0].MemberCount} center {Format2(setup.Spawns[0].Center)} order {Format2(setup.Destinations[0])}\n" +
                 $"Squad 1 team 1 units {setup.Spawns[1].MemberCount} center {Format2(setup.Spawns[1].Center)} order {Format2(setup.Destinations[1])}\n" +
-                "FrameMilliseconds is wall time between rendered-frame Update starts; StepMilliseconds is measured inside BattleSimulation.Step and is reported separately.\n";
+                "FrameMilliseconds is wall time between rendered-frame Update starts; LateUpdateCpuMilliseconds is host-side CPU time for the full LateUpdate drawing work, including transform preparation and render-command submission, not GPU time. Simulation StepMilliseconds is reported separately.\n";
 
             private int CountFocusedFrames()
             {

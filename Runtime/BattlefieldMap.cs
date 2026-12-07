@@ -1,5 +1,6 @@
 using System;
 using Unity.Mathematics;
+using Unity.Collections;
 
 namespace BattleScale.Simulation
 {
@@ -98,6 +99,79 @@ namespace BattleScale.Simulation
             if (canMoveX && (!canMoveY || math.abs(to.x - from.x) >= math.abs(to.y - from.y)))
                 return horizontal - from;
             return canMoveY ? vertical - from : default;
+        }
+
+        internal ReadOnlyView AsReadOnlyView(NativeArray<BattlefieldWall>.ReadOnly jobWalls, int wallCount) =>
+            new ReadOnlyView(Min, Max, jobWalls, wallCount);
+
+        internal readonly struct ReadOnlyView
+        {
+            private readonly float2 min;
+            private readonly float2 max;
+            private readonly NativeArray<BattlefieldWall>.ReadOnly walls;
+            private readonly int wallCount;
+
+            internal ReadOnlyView(float2 min, float2 max, NativeArray<BattlefieldWall>.ReadOnly walls, int wallCount)
+            {
+                this.min = min;
+                this.max = max;
+                this.walls = walls;
+                this.wallCount = wallCount;
+            }
+
+            internal int WriteWallConstraints(float2 position, float travel,
+                ref FixedList512Bytes<OrcaVelocity.Plane> planes)
+            {
+                int count = 0;
+                for (int index = 0; index < wallCount; index++)
+                {
+                    BattlefieldWall wall = walls[index];
+                    float2 lower = wall.Min - UnitRadius - position;
+                    float2 upper = position - wall.Max - UnitRadius;
+                    float2 gap = math.max(lower, upper);
+                    if (math.cmax(gap) >= travel)
+                        continue;
+
+                    bool horizontal = gap.x >= gap.y;
+                    float2 normal = horizontal
+                        ? new float2(lower.x > upper.x ? -1 : 1, 0)
+                        : new float2(0, lower.y > upper.y ? -1 : 1);
+                    planes.Add(new OrcaVelocity.Plane(normal, -math.max(0, math.cmax(gap) - 0.0001f)));
+                    count++;
+                }
+                return count;
+            }
+
+            internal float2 ConstrainMotion(float2 from, float2 to)
+            {
+                if (CanTraverse(from, to))
+                    return to - from;
+
+                var horizontal = new float2(to.x, from.y);
+                var vertical = new float2(from.x, to.y);
+                bool canMoveX = CanTraverse(from, horizontal);
+                bool canMoveY = CanTraverse(from, vertical);
+                if (canMoveX && (!canMoveY || math.abs(to.x - from.x) >= math.abs(to.y - from.y)))
+                    return horizontal - from;
+                return canMoveY ? vertical - from : default;
+            }
+
+            private bool CanTraverse(float2 from, float2 to)
+            {
+                float2 allowedMin = min + UnitRadius;
+                float2 allowedMax = max - UnitRadius;
+                if (math.any(math.min(from, to) < allowedMin) || math.any(math.max(from, to) > allowedMax))
+                    return false;
+
+                float2 delta = to - from;
+                for (int index = 0; index < wallCount; index++)
+                {
+                    BattlefieldWall wall = walls[index];
+                    if (IntersectsBox(from, delta, wall.Min - UnitRadius, wall.Max + UnitRadius))
+                        return false;
+                }
+                return true;
+            }
         }
 
         // Intersect the sweep with the wall expanded by the unit radius on both axes.

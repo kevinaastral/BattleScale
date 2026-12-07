@@ -1,0 +1,1 @@
+BattleScale.exe -batchmode -nographics -benchUnits 1000 -benchScenario dense-melee -benchWarmup 0 -benchTicks 120 -benchProfile -benchMotionBackend jobs -benchOutput Documentation~\performance\profile-repeated-2026-12-07\dense-melee\1k\run-02

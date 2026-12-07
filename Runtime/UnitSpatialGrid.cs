@@ -96,6 +96,46 @@ namespace BattleScale.Simulation
                 CellOf(queryCenter - radius), CellOf(queryCenter + radius), size.x, queryCenter, radius);
         }
 
+        internal ReadOnlyView AsReadOnlyView() =>
+            new ReadOnlyView(origin, size, cellWidth, positions, starts.AsReadOnly(), rows.AsReadOnly());
+
+        internal readonly struct ReadOnlyView
+        {
+            private readonly float2 origin;
+            private readonly int2 size;
+            private readonly float cellWidth;
+            private readonly NativeArray<float2>.ReadOnly positions;
+            private readonly NativeArray<int>.ReadOnly starts;
+            private readonly NativeArray<int>.ReadOnly rows;
+
+            internal ReadOnlyView(float2 origin, int2 size, float cellWidth,
+                NativeArray<float2>.ReadOnly positions, NativeArray<int>.ReadOnly starts,
+                NativeArray<int>.ReadOnly rows)
+            {
+                this.origin = origin;
+                this.size = size;
+                this.cellWidth = cellWidth;
+                this.positions = positions;
+                this.starts = starts;
+                this.rows = rows;
+            }
+
+            internal RadiusQuery QueryRadius(float2 center, float radius)
+            {
+                if (!math.all(math.isfinite(center)) || !math.isfinite(radius) || radius < 0)
+                    return default;
+                double2 queryCenter = center;
+                return new RadiusQuery(positions, starts, rows,
+                    CellOf(queryCenter - radius), CellOf(queryCenter + radius), size.x, queryCenter, radius);
+            }
+
+            private int2 CellOf(double2 point)
+            {
+                double2 cell = math.floor((point - (double2)origin) / cellWidth);
+                return (int2)math.clamp(cell, new double2(0), new double2(size.x - 1, size.y - 1));
+            }
+        }
+
         private int CellIndex(float2 point)
         {
             int2 cell = CellOf(point);

@@ -1,0 +1,23 @@
+﻿Scenario: Chokepoint
+Units configured: 5000
+Units active in scenario: 200
+Motion backend: Unity Jobs C#
+Warmup ticks: 0
+Measured ticks: 1800
+Accepted opening orders: 2
+Tick P50/P95/P99 ms: 1.8856 / 2.3217 / 2.7920
+Grid P50/P95/P99 ms: 0.5715 / 0.6482 / 0.8695
+Query candidates P50/P95/P99: 7899 / 13725 / 17912
+Managed bytes per Tick P50/P95/P99: 0 / 0 / 0
+Alive team 0 min/max: 2500 / 2500
+Alive team 1 min/max: 2500 / 2500
+Total attacks team 0/1: 0 / 0
+Infantry attacks team 0/1: 0 / 0
+Archer attacks team 0/1: 0 / 0
+Ongoing samples: 0
+Terminal samples: 0
+NotStarted samples: 1800
+Samples with SingleFile squads: 1373; peak active SingleFile units team 0/1: 100 / 100
+Samples with Reforming squads: 192
+Off-lane observers team 0/1: 2400 / 2400
+Distinct gate crossings during measured window team 0/1: 100 / 100

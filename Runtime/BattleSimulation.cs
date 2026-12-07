@@ -37,9 +37,16 @@ namespace BattleScale.Simulation
         private bool disposed;
         private EntityId inspectedUnit;
         private int pathSearches;
+        internal MotionBackend SelectedMotionBackend { get; }
 
         public BattleSimulation(ReadOnlySpan<SquadSpawn> spawns, BattlefieldMap map = null)
+            : this(spawns, map, MotionBackend.Serial)
         {
+        }
+
+        internal BattleSimulation(ReadOnlySpan<SquadSpawn> spawns, BattlefieldMap map, MotionBackend motionBackend)
+        {
+            SelectedMotionBackend = motionBackend;
             if (spawns.IsEmpty)
                 throw new ArgumentException("Supply at least one squad.", nameof(spawns));
 
@@ -64,14 +71,14 @@ namespace BattleScale.Simulation
             destinationAssigned = new bool[spawns.Length];
             combat = new CombatSystem(total, spawns.Length);
             Array.Fill(formationReady, true);
-            avoidance = new UnitAvoidance(total, MaxTravel, map == null ? 0 : map.Walls.Length);
-            targets = new float2[total];
-            this.map = map;
-            if (map != null)
-                pathfinder = new SquadPathfinder(map);
-            units = new UnitStore(total);
+            avoidance = new UnitAvoidance(total, MaxTravel, map, motionBackend);
             try
             {
+                targets = new float2[total];
+                this.map = map;
+                if (map != null)
+                    pathfinder = new SquadPathfinder(map);
+                units = new UnitStore(total);
                 float2 origin = map?.Min ?? new float2(-55, -38);
                 float2 upper = map?.Max ?? new float2(55, 38);
                 grid = new UnitSpatialGrid(origin,
@@ -96,7 +103,8 @@ namespace BattleScale.Simulation
             catch
             {
                 grid?.Dispose();
-                units.Dispose();
+                units?.Dispose();
+                avoidance.Dispose();
                 throw;
             }
         }
@@ -151,7 +159,8 @@ namespace BattleScale.Simulation
             grid.Rebuild(units.Positions);
             if (phaseTimingEnabled) { phaseEnd = Stopwatch.GetTimestamp(); rebuild = ElapsedMilliseconds(phaseStart, phaseEnd); }
             if (phaseTimingEnabled)
-                phaseTimings = new TickPhaseTimings(commands, admission, advance, prepare, motion, resolve, passageUpdate, recovery, rebuild);
+                phaseTimings = new TickPhaseTimings(commands, admission, advance, prepare, motion, resolve, passageUpdate,
+                    recovery, rebuild, avoidance.JobScheduleMilliseconds, avoidance.JobCompletionWaitMilliseconds);
             tick++;
             stepMilliseconds = ElapsedMilliseconds(startTime, Stopwatch.GetTimestamp());
         }
@@ -186,7 +195,7 @@ namespace BattleScale.Simulation
             return new BattleFrame(tick, units, squads, grid, inspectedRow, passages, pathSearches, passageOwner,
                 combat.Outcome, livingUnits, combat.AttackBuffer, combat.AttackCount, stepMilliseconds,
                 avoidance.CandidatesExamined + combat.CandidatesExamined, phaseTimings,
-                units.NativePayloadBytes + grid.NativePayloadBytes);
+                units.NativePayloadBytes + grid.NativePayloadBytes + avoidance.NativePayloadBytes);
         }
 
         private void ApplyCommands()
@@ -661,6 +670,7 @@ namespace BattleScale.Simulation
             passageQueue.Clear();
             grid.Dispose();
             units.Dispose();
+            avoidance.Dispose();
         }
     }
 }

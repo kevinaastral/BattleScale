@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Stopwatch = System.Diagnostics.Stopwatch;
 using System.Runtime.CompilerServices;
 using BattleScale.Simulation;
 using Unity.Mathematics;
@@ -64,6 +65,7 @@ namespace BattleScale.UnityHost
         private float elapsed;
         private float renderedInterpolationAlpha;
         private bool useRenderedInterpolation;
+        private bool measureRenderCpuTime;
         private int nextAttackTrail;
         private bool recording;
         private string recordingDirectory;
@@ -78,6 +80,7 @@ namespace BattleScale.UnityHost
         internal bool InspectingNeighbors { get; private set; }
         internal IReadOnlyList<int> SelectedSquads => selectedSquads;
         internal IBattleSimulation Simulation => simulation;
+        internal double LastRenderCpuMilliseconds { get; private set; }
         internal BattleFrame Frame => simulation.ReadFrame();
 
         private void OnEnable()
@@ -149,7 +152,7 @@ namespace BattleScale.UnityHost
                     new BattlefieldWall(new float2(-2, -38), new float2(2, 2)),
                     new BattlefieldWall(new float2(-2, 5), new float2(2, 38)));
             simulation?.Dispose();
-            simulation = new BattleSimulation(squads, map);
+            simulation = new BattleSimulation(squads, map, MotionBackend.Jobs);
             if (battleDemo)
                 simulation.StartBattle();
         }
@@ -233,14 +236,16 @@ namespace BattleScale.UnityHost
             }
         }
 
-        internal void BeginRenderedBenchmark(SquadSpawn[] spawns, BattlefieldMap benchmarkMap)
+        internal void BeginRenderedBenchmark(SquadSpawn[] spawns, BattlefieldMap benchmarkMap, bool measureCpuTime)
         {
             simulation?.Dispose();
-            simulation = new BattleSimulation(spawns, benchmarkMap);
+            simulation = new BattleSimulation(spawns, benchmarkMap, MotionBackend.Jobs);
             map = benchmarkMap;
             elapsed = 0;
             renderedInterpolationAlpha = 0;
             useRenderedInterpolation = true;
+            measureRenderCpuTime = measureCpuTime;
+            LastRenderCpuMilliseconds = 0;
             selectedSquads.Clear();
             Paused = false;
         }
@@ -254,12 +259,15 @@ namespace BattleScale.UnityHost
         internal void ClearRenderedInterpolation()
         {
             useRenderedInterpolation = false;
+            measureRenderCpuTime = false;
+            LastRenderCpuMilliseconds = 0;
         }
 
         private void LateUpdate()
         {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
                 return;
+            long renderStart = measureRenderCpuTime ? Stopwatch.GetTimestamp() : 0;
 
             var frame = Frame;
             float alpha = Paused ? 1 : useRenderedInterpolation
@@ -317,6 +325,8 @@ namespace BattleScale.UnityHost
                 neighborhood.Draw(frame, unitMesh, neighborhoodMaterial);
             DrawAttackTrails();
             CaptureFrame();
+            if (measureRenderCpuTime)
+                LastRenderCpuMilliseconds = (Stopwatch.GetTimestamp() - renderStart) * (1000d / Stopwatch.Frequency);
         }
 
         private void DrawBatch(int team, bool archer)

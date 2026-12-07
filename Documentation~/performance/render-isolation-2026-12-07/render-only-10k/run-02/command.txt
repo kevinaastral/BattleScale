@@ -1,0 +1,11 @@
+Purpose: Confirm the rebuilt benchmark accepts render-only mode, emits the new frame schema, and performs no simulation Ticks. This is a 1-second, 1k smoke check, not a 10k performance result.
+
+Unity: 6000.5.11f1
+Consumer: Clean consuming Unity project; local test project is not archived.
+Package: BattleScale UPM source; imported sample runtime sources matched the package sources before the Player build.
+Build command: Unity.exe -batchmode -quit -projectPath <consumer> -executeMethod BattleScale.Editor.BuildWindowsPlayer.Build -logFile <build-log>
+
+Run command:
+`BattleScale.exe -benchRendered -benchRenderOnly -benchUnits 1000 -benchWarmupSeconds 0 -benchSampleSeconds 1 -benchWidth 1280 -benchHeight 720 -benchVSync 0 -benchTargetFps 60 -benchOutput <fresh-output-directory>`
+
+Observed: Player exit 0; 59 frames; the frame CSV contains the timing and mode columns and all rows report render-only-frozen with 0 simulation Ticks. Tick CSV contains only its header. Summary reports LateUpdate CPU P50/P95/P99 0.9705 / 1.7138 / 4.4943 ms. This verifies mode and output schema at 1k only, not representative 10k render cost or repeated normal-mode performance.

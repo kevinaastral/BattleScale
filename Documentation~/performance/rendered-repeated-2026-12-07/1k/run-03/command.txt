@@ -1,0 +1,4 @@
+Environment: BATTLESCALE_SOURCE_REVISION=c8b8c40e26117060922c7a7116f914d6a0bb2e9
+Executable: BattleScale.exe
+Arguments: -benchRendered -benchUnits 1000 -benchWarmupSeconds 10 -benchSampleSeconds 60 -benchWidth 1280 -benchHeight 720 -benchVSync 0 -benchTargetFps 60 -benchOutput <run-output-directory> -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -logFile <player-log>
+No -batchmode or -nographics

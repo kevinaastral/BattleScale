@@ -1,0 +1,19 @@
+﻿Unity: 6000.5.11f1
+Build GUID: 202b45411fad4e1aadd2d7875354c034
+Source revision: working-tree-m6-render-isolation-2026-12-07
+Platform: WindowsPlayer
+OS: Windows 11  (10.0.26300)
+CPU: 12th Gen Intel(R) Core(TM) i5-12600KF (16 logical processors)
+RAM MB: 32581
+Graphics: Direct3D12 / AMD Radeon RX 7800 XT
+Rendering: headful Windows Player; frame intervals measured between Update starts
+Window requested/actual: 1280x720 / 1280x720
+VSync count: 0
+Requested target FPS: 60
+Effective targetFrameRate: 60
+Warmup/sample seconds: 10.0000 / 60.0000
+Units: 10000
+Map min/max: (-132.5000,-90.0000) / (132.5000,90.0000)
+Squad 0 team 0 units 5000 center (-52.5000,-38.0000) order (52.5000,-38.0000)
+Squad 1 team 1 units 5000 center (52.5000,38.0000) order (-52.5000,38.0000)
+FrameMilliseconds is wall time between rendered-frame Update starts; StepMilliseconds is measured inside BattleSimulation.Step and is reported separately.

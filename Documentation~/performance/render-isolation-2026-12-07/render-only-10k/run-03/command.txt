@@ -1,0 +1,6 @@
+Run: frozen render-only, 10,000 units; Unity 6000.5.11f1 Player Build GUID 4622896f5eb642f888dfa731c82f0c61.
+
+Command: BattleScale.exe -benchRendered -benchRenderOnly -benchUnits 10000 -benchWarmupSeconds 10 -benchSampleSeconds 60 -benchWidth 1280 -benchHeight 720 -benchVSync 0 -benchTargetFps 60 -benchOutput <this directory>
+Launch method: Start-Process -WindowStyle Hidden -PassThru -Wait; Player exit 0.
+
+Observed: 3,599 sampled frames, 0 ticks, all frame rows are render-only-frozen and WindowFocused=true. Frame P50/P95/P99: 16.6680 / 16.8238 / 17.0672 ms. LateUpdate CPU P50/P95/P99: 2.7718 / 5.3162 / 7.1266 ms. This is one frozen-snapshot CPU preparation/submission sample, not GPU timing or a repeated frame-rate claim.

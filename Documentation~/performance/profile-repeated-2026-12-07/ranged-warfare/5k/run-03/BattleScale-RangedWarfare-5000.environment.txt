@@ -1,0 +1,26 @@
+﻿Unity: 6000.5.11f1
+Build: e04e7d212a9e4a89977c11ce78118e4c
+Source revision: dfc6555a8ba34e0f5a9fbb6363c2048038baea7f78a4a298e5d5780b76067d1f
+OS: Windows 11  (10.0.26300)
+CPU: 12th Gen Intel(R) Core(TM) i5-12600KF (16 logical processors)
+RAM MB: 32581
+Graphics: Null
+Rendering: disabled (headless)
+Scenario: RangedWarfare
+Units configured: 5000
+Active units team 0/1: 2500/2500
+Off-lane observer units team 0/1: 0/0
+Warmup ticks: 0
+Sample ticks: 120
+Opening orders accepted: 0
+Per-phase profiling: enabled
+Motion backend: Unity Jobs C#
+Configuration: two opposing archer formations start combat with front ranks 6 m apart, inside the 8 m range; default archer health/damage/range/cooldown
+Tick seconds: 0.05
+Grid cell width meters: 2
+Map bounds min/max: (-102.000,-44.500) / (102.000,44.500)
+Squad 0 role/team/kind/count/columns/spacing/center/destination: active/0/Archer/2500/50/1.000/(-27.500,0.000)/(-27.500,0.000)
+Squad 1 role/team/kind/count/columns/spacing/center/destination: active/1/Archer/2500/50/1.000/(27.500,0.000)/(27.500,0.000)
+Measurements: BattleSimulation.StepMilliseconds, GridBuildMilliseconds, CandidatesExamined, GC allocated bytes per calling thread; attacks and population sampled from BattleFrame.
+Profile output additionally contains opt-in per-phase Step timings, simulation-owned NativeArray payload bytes, and Unity-wide total allocated/reserved memory. These runs are instrumented and are not directly comparable to unprofiled benchmark timings.
+Raw data: BattleScale-RangedWarfare-5000.csv

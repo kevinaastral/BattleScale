@@ -1,0 +1,1 @@
+BattleScale.exe -batchmode -nographics -benchUnits 1000 -benchScenario dense-melee -benchWarmup 0 -benchTicks 120 -benchMotionBackend jobs -benchOutput Documentation~\performance\m6-backend-repeated-2026-12-07\dense-melee\1k\jobs\run-01

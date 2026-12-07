@@ -24,6 +24,10 @@ namespace BattleScale.UnityHost
         private sealed class Samples
         {
             public readonly double[] Tick;
+            public readonly TickPhaseTimings[] Phases;
+            public readonly long[] NativePayload;
+            public readonly long[] UnityAllocated;
+            public readonly long[] UnityReserved;
             public readonly double[] Grid;
             public readonly long[] Candidates;
             public readonly long[] Allocated;
@@ -45,9 +49,14 @@ namespace BattleScale.UnityHost
             public readonly double[] Traveled0;
             public readonly double[] Traveled1;
 
-            public Samples(int count)
+            public Samples(int count, bool profile)
             {
                 Tick = new double[count]; Grid = new double[count]; Candidates = new long[count];
+                if (profile)
+                {
+                    Phases = new TickPhaseTimings[count]; NativePayload = new long[count];
+                    UnityAllocated = new long[count]; UnityReserved = new long[count];
+                }
                 Allocated = new long[count]; Alive0 = new int[count]; Alive1 = new int[count];
                 Attacks0 = new int[count]; Attacks1 = new int[count]; Infantry0 = new int[count];
                 Infantry1 = new int[count]; Archer0 = new int[count]; Archer1 = new int[count];
@@ -71,12 +80,13 @@ namespace BattleScale.UnityHost
                 int[] counts = Array.ConvertAll(unitArg.Split(','), value => int.Parse(value, CultureInfo.InvariantCulture));
                 string output = Argument(args, "-benchOutput") ?? Path.Combine(Environment.CurrentDirectory, "Performance");
                 Scenario scenario = ParseScenario(Argument(args, "-benchScenario"));
+                bool profile = Array.IndexOf(args, "-benchProfile") >= 0;
                 int defaultWarmup = scenario == Scenario.Control ? 200 : 0;
                 int defaultSamples = scenario == Scenario.Control ? 1000 : scenario == Scenario.Chokepoint ? 1800 : 300;
                 int warmupTicks = int.Parse(Argument(args, "-benchWarmup") ?? defaultWarmup.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
                 int sampleTicks = int.Parse(Argument(args, "-benchTicks") ?? defaultSamples.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
                 foreach (int count in counts)
-                    Run(scenario, count, warmupTicks, sampleTicks, output);
+                    Run(scenario, count, warmupTicks, sampleTicks, output, profile);
                 Debug.Log($"BattleScale {ScenarioName(scenario)} benchmark results saved to {Path.GetFullPath(output)}");
                 Application.Quit(0);
             }
@@ -89,7 +99,7 @@ namespace BattleScale.UnityHost
             return true;
         }
 
-        private static void Run(Scenario scenario, int unitCount, int warmupTicks, int sampleTicks, string outputDirectory)
+        private static void Run(Scenario scenario, int unitCount, int warmupTicks, int sampleTicks, string outputDirectory, bool profile)
         {
             if (unitCount < 2 || unitCount % 2 != 0 || warmupTicks < 0 || sampleTicks <= 0)
                 throw new ArgumentOutOfRangeException(nameof(unitCount), "Use an even unit count, nonnegative warmup, and positive sample length.");
@@ -97,10 +107,12 @@ namespace BattleScale.UnityHost
                 throw new ArgumentOutOfRangeException(nameof(unitCount), "Named scenarios require at least two units per team.");
 
             ScenarioSetup setup = CreateScenario(scenario, unitCount);
-            var samples = new Samples(sampleTicks);
+            var samples = new Samples(sampleTicks, profile);
             int acceptedOrders = 0;
             int totalCrossings0 = 0, totalCrossings1 = 0;
             using var battle = new BattleSimulation(setup.Spawns, setup.Map);
+            if (profile)
+                battle.EnablePhaseTimings();
             var crossedTeam0 = new bool[unitCount];
             var crossedTeam1 = new bool[unitCount];
             float2 previousCenter0 = setup.Spawns[0].Center;
@@ -157,6 +169,13 @@ namespace BattleScale.UnityHost
 
                 int sample = tick - warmupTicks;
                 samples.Tick[sample] = frame.StepMilliseconds;
+                if (profile)
+                {
+                    samples.Phases[sample] = frame.PhaseTimings;
+                    samples.NativePayload[sample] = frame.SimulationNativePayloadBytes;
+                    samples.UnityAllocated[sample] = UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong();
+                    samples.UnityReserved[sample] = UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong();
+                }
                 samples.Grid[sample] = frame.GridBuildMilliseconds;
                 samples.Candidates[sample] = frame.CandidatesExamined;
                 samples.Allocated[sample] = allocated;
@@ -206,7 +225,12 @@ namespace BattleScale.UnityHost
             File.WriteAllText(Path.Combine(outputDirectory, name + ".summary.txt"),
                 Summary(scenario, unitCount, warmupTicks, sampleTicks, setup, samples, acceptedOrders), Encoding.UTF8);
             File.WriteAllText(Path.Combine(outputDirectory, name + ".environment.txt"),
-                EnvironmentInfo(scenario, unitCount, warmupTicks, sampleTicks, acceptedOrders, setup, csvPath), Encoding.UTF8);
+                EnvironmentInfo(scenario, unitCount, warmupTicks, sampleTicks, acceptedOrders, setup, csvPath, profile), Encoding.UTF8);
+            if (profile)
+            {
+                File.WriteAllText(Path.Combine(outputDirectory, name + ".profile.csv"), ProfileCsv(samples), new UTF8Encoding(false));
+                File.WriteAllText(Path.Combine(outputDirectory, name + ".profile.summary.txt"), ProfileSummary(samples), Encoding.UTF8);
+            }
         }
 
         internal sealed class ScenarioSetup
@@ -401,6 +425,55 @@ namespace BattleScale.UnityHost
             return csv.ToString();
         }
 
+        private static string ProfileCsv(Samples s)
+        {
+            var csv = new StringBuilder("SampleTick,StepMilliseconds,CommandsAndPathPlanningMs,PassageAdmissionMs,SquadAdvanceMs,CombatPrepareMs,UnitMotionAndAvoidanceMs,CombatResolveMs,PassageUpdateMs,FormationRecoveryMs,GridRebuildMs,SimulationNativePayloadBytes,UnityTotalAllocatedBytes,UnityTotalReservedBytes\n");
+            for (int i = 0; i < s.Tick.Length; i++)
+            {
+                TickPhaseTimings p = s.Phases[i];
+                csv.Append(i.ToString(CultureInfo.InvariantCulture)).Append(',').Append(Format(s.Tick[i])).Append(',')
+                    .Append(Format(p.CommandsAndPathPlanning)).Append(',').Append(Format(p.PassageAdmission)).Append(',')
+                    .Append(Format(p.SquadAdvance)).Append(',').Append(Format(p.CombatPrepare)).Append(',')
+                    .Append(Format(p.UnitMotionAndAvoidance)).Append(',').Append(Format(p.CombatResolve)).Append(',')
+                    .Append(Format(p.PassageUpdate)).Append(',').Append(Format(p.FormationRecovery)).Append(',')
+                    .Append(Format(p.GridRebuild)).Append(',').Append(s.NativePayload[i].ToString(CultureInfo.InvariantCulture)).Append(',')
+                    .Append(s.UnityAllocated[i].ToString(CultureInfo.InvariantCulture)).Append(',')
+                    .Append(s.UnityReserved[i].ToString(CultureInfo.InvariantCulture)).Append('\n');
+            }
+            return csv.ToString();
+        }
+
+        private static string ProfileSummary(Samples s)
+        {
+            var text = new StringBuilder("Per-phase timings are opt-in instrumentation inside BattleSimulation.Step; timings are milliseconds.\n")
+                .Append("Simulation native payload bytes count UnitStore and UnitSpatialGrid NativeArray element payload only; allocator overhead is excluded.\n")
+                .Append("Unity total allocated/reserved memory are whole-Unity process values from Profiler.GetTotalAllocatedMemoryLong/GetTotalReservedMemoryLong, not simulation-native-only.\n");
+            AppendPhase(text, "Commands and path planning", s, p => p.CommandsAndPathPlanning);
+            AppendPhase(text, "Passage admission", s, p => p.PassageAdmission);
+            AppendPhase(text, "Squad advance", s, p => p.SquadAdvance);
+            AppendPhase(text, "Combat prepare", s, p => p.CombatPrepare);
+            AppendPhase(text, "Unit motion and avoidance", s, p => p.UnitMotionAndAvoidance);
+            AppendPhase(text, "Combat resolve", s, p => p.CombatResolve);
+            AppendPhase(text, "Passage update", s, p => p.PassageUpdate);
+            AppendPhase(text, "Formation recovery", s, p => p.FormationRecovery);
+            AppendPhase(text, "Grid rebuild", s, p => p.GridRebuild);
+            text.Append("Simulation native payload bytes P50/P95/P99: ").Append(Percentile(s.NativePayload, .50)).Append(" / ")
+                .Append(Percentile(s.NativePayload, .95)).Append(" / ").Append(Percentile(s.NativePayload, .99)).Append('\n')
+                .Append("Unity total allocated bytes P50/P95/P99: ").Append(Percentile(s.UnityAllocated, .50)).Append(" / ")
+                .Append(Percentile(s.UnityAllocated, .95)).Append(" / ").Append(Percentile(s.UnityAllocated, .99)).Append('\n')
+                .Append("Unity total reserved bytes P50/P95/P99: ").Append(Percentile(s.UnityReserved, .50)).Append(" / ")
+                .Append(Percentile(s.UnityReserved, .95)).Append(" / ").Append(Percentile(s.UnityReserved, .99)).Append('\n');
+            return text.ToString();
+        }
+
+        private static void AppendPhase(StringBuilder text, string name, Samples samples, Func<TickPhaseTimings, double> select)
+        {
+            var values = new double[samples.Phases.Length];
+            for (int i = 0; i < values.Length; i++) values[i] = select(samples.Phases[i]);
+            text.Append(name).Append(" P50/P95/P99 ms: ").Append(Format4(Percentile(values, .50))).Append(" / ")
+                .Append(Format4(Percentile(values, .95))).Append(" / ").Append(Format4(Percentile(values, .99))).Append('\n');
+        }
+
         private static string Summary(Scenario scenario, int units, int warmup, int count, ScenarioSetup setup, Samples s, int accepted)
         {
             var summary = new StringBuilder();
@@ -441,7 +514,7 @@ namespace BattleScale.UnityHost
         }
 
         private static string EnvironmentInfo(Scenario scenario, int units, int warmup, int count, int accepted,
-            ScenarioSetup setup, string csvPath) =>
+            ScenarioSetup setup, string csvPath, bool profile) =>
             $"Unity: {Application.unityVersion}\nBuild: {Application.buildGUID}\nSource revision: {Revision()}\n" +
             $"OS: {SystemInfo.operatingSystem}\nCPU: {SystemInfo.processorType} ({SystemInfo.processorCount} logical processors)\n" +
             $"RAM MB: {SystemInfo.systemMemorySize}\nGraphics: {SystemInfo.graphicsDeviceType}\n" +
@@ -449,8 +522,10 @@ namespace BattleScale.UnityHost
             $"Scenario: {ScenarioName(scenario)}\nUnits configured: {Invariant(units)}\nActive units team 0/1: {Invariant(setup.ActiveUnits0)}/{Invariant(setup.ActiveUnits1)}\n" +
             $"Off-lane observer units team 0/1: {Invariant(setup.ObserverUnits0)}/{Invariant(setup.ObserverUnits1)}\n" +
             $"Warmup ticks: {Invariant(warmup)}\nSample ticks: {Invariant(count)}\nOpening orders accepted: {Invariant(accepted)}\n" +
+            $"Per-phase profiling: {(profile ? "enabled" : "disabled")}\n" +
             $"Configuration: {ScenarioDescription(scenario)}\n{ExactConfiguration(setup)}" +
             "Measurements: BattleSimulation.StepMilliseconds, GridBuildMilliseconds, CandidatesExamined, GC allocated bytes per calling thread; attacks and population sampled from BattleFrame.\n" +
+            (profile ? "Profile output additionally contains opt-in per-phase Step timings, simulation-owned NativeArray payload bytes, and Unity-wide total allocated/reserved memory. These runs are instrumented and are not directly comparable to unprofiled benchmark timings.\n" : "") +
             $"Raw data: {Path.GetFileName(csvPath)}\n";
 
         private static string Revision()
@@ -528,4 +603,3 @@ namespace BattleScale.UnityHost
         private static string Argument(string[] args, string name) { int index = Array.IndexOf(args, name); return index >= 0 && index + 1 < args.Length ? args[index + 1] : null; }
     }
 }
-

@@ -1,0 +1,25 @@
+﻿Unity: 6000.5.11f1
+Build: 8f35e7b1c3344d08b4132a8cc628edd5
+Source revision: working-tree-m5-phase-profile-2026-12-07
+OS: Windows 11  (10.0.26300)
+CPU: 12th Gen Intel(R) Core(TM) i5-12600KF (16 logical processors)
+RAM MB: 32581
+Graphics: Null
+Rendering: disabled (headless)
+Scenario: OpenBattlefield
+Units configured: 5000
+Active units team 0/1: 2500/2500
+Off-lane observer units team 0/1: 0/0
+Warmup ticks: 0
+Sample ticks: 300
+Opening orders accepted: 2
+Per-phase profiling: enabled
+Configuration: two opposing formations receive one cross-field movement order; combat disabled
+Tick seconds: 0.05
+Grid cell width meters: 2
+Map bounds min/max: (-101.000,-69.000) / (101.000,69.000)
+Squad 0 role/team/kind/count/columns/spacing/center/destination: active/0/Infantry/2500/50/1.000/(-42.000,-27.500)/(42.000,-27.500)
+Squad 1 role/team/kind/count/columns/spacing/center/destination: active/1/Infantry/2500/50/1.000/(42.000,27.500)/(-42.000,27.500)
+Measurements: BattleSimulation.StepMilliseconds, GridBuildMilliseconds, CandidatesExamined, GC allocated bytes per calling thread; attacks and population sampled from BattleFrame.
+Profile output additionally contains opt-in per-phase Step timings, simulation-owned NativeArray payload bytes, and Unity-wide total allocated/reserved memory. These runs are instrumented and are not directly comparable to unprofiled benchmark timings.
+Raw data: BattleScale-OpenBattlefield-5000.csv

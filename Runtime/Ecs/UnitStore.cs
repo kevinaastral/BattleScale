@@ -1,5 +1,6 @@
 using System;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 
 namespace BattleScale.Simulation
@@ -21,6 +22,7 @@ namespace BattleScale.Simulation
         private NativeArray<FormationSlot> formations;
         private NativeArray<UnitKind> kinds;
         private NativeArray<CombatState> combat;
+        private long nativePayloadBytes;
 
         public int Count { get; private set; }
         public NativeArray<float2>.ReadOnly PreviousPositions => previousPositions.GetSubArray(0, Count).AsReadOnly();
@@ -29,6 +31,7 @@ namespace BattleScale.Simulation
         public NativeArray<FormationSlot>.ReadOnly Formations => formations.GetSubArray(0, Count).AsReadOnly();
         public NativeArray<UnitKind>.ReadOnly Kinds => kinds.GetSubArray(0, Count).AsReadOnly();
         public NativeArray<CombatState> Combat => combat.GetSubArray(0, Count);
+        public long NativePayloadBytes => nativePayloadBytes;
 
         public UnitStore(int capacity)
         {
@@ -45,6 +48,15 @@ namespace BattleScale.Simulation
                 formations = new NativeArray<FormationSlot>(capacity, Allocator.Persistent);
                 kinds = new NativeArray<UnitKind>(capacity, Allocator.Persistent);
                 combat = new NativeArray<CombatState>(capacity, Allocator.Persistent);
+                nativePayloadBytes =
+                    (long)slots.Length * UnsafeUtility.SizeOf<Slot>() +
+                    (long)slotByRow.Length * UnsafeUtility.SizeOf<int>() +
+                    (long)previousPositions.Length * UnsafeUtility.SizeOf<float2>() +
+                    (long)positions.Length * UnsafeUtility.SizeOf<float2>() +
+                    (long)velocities.Length * UnsafeUtility.SizeOf<float2>() +
+                    (long)formations.Length * UnsafeUtility.SizeOf<FormationSlot>() +
+                    (long)kinds.Length * UnsafeUtility.SizeOf<UnitKind>() +
+                    (long)combat.Length * UnsafeUtility.SizeOf<CombatState>();
                 for (int i = 0; i < capacity; i++)
                 {
                     slots[i] = new Slot { Row = i, Generation = 1 };
@@ -157,6 +169,7 @@ namespace BattleScale.Simulation
             if (slotByRow.IsCreated) slotByRow.Dispose();
             if (slots.IsCreated) slots.Dispose();
             Count = 0;
+            nativePayloadBytes = 0;
         }
     }
 }

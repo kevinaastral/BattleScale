@@ -36,6 +36,34 @@ namespace BattleScale.Simulation
         BattleFrame ReadFrame();
     }
 
+    public readonly struct TickPhaseTimings
+    {
+        public readonly double CommandsAndPathPlanning;
+        public readonly double PassageAdmission;
+        public readonly double SquadAdvance;
+        public readonly double CombatPrepare;
+        public readonly double UnitMotionAndAvoidance;
+        public readonly double CombatResolve;
+        public readonly double PassageUpdate;
+        public readonly double FormationRecovery;
+        public readonly double GridRebuild;
+
+        internal TickPhaseTimings(double commandsAndPathPlanning, double passageAdmission, double squadAdvance,
+            double combatPrepare, double unitMotionAndAvoidance, double combatResolve, double passageUpdate,
+            double formationRecovery, double gridRebuild)
+        {
+            CommandsAndPathPlanning = commandsAndPathPlanning;
+            PassageAdmission = passageAdmission;
+            SquadAdvance = squadAdvance;
+            CombatPrepare = combatPrepare;
+            UnitMotionAndAvoidance = unitMotionAndAvoidance;
+            CombatResolve = combatResolve;
+            PassageUpdate = passageUpdate;
+            FormationRecovery = formationRecovery;
+            GridRebuild = gridRebuild;
+        }
+    }
+
     public readonly struct SquadFrame
     {
         public readonly int Team;
@@ -70,11 +98,13 @@ namespace BattleScale.Simulation
         private readonly int[] livingUnits;
         private readonly int attackCount;
         private readonly int passageOwner;
+        public readonly TickPhaseTimings PhaseTimings;
+        public readonly long SimulationNativePayloadBytes;
 
         internal BattleFrame(long tick, UnitStore units, SquadFrame[] squads, UnitSpatialGrid grid, int inspectedUnitRow,
             SquadPassage[] passages, int pathSearches, int passageOwner, BattleOutcome outcome,
             int[] livingUnits, AttackEvent[] attacks, int attackCount, double stepMilliseconds,
-            long candidatesExamined)
+            long candidatesExamined, TickPhaseTimings phaseTimings, long simulationNativePayloadBytes)
         {
             Tick = tick;
             Positions = units.Positions;
@@ -91,6 +121,8 @@ namespace BattleScale.Simulation
             Outcome = outcome;
             StepMilliseconds = stepMilliseconds;
             CandidatesExamined = candidatesExamined;
+            PhaseTimings = phaseTimings;
+            SimulationNativePayloadBytes = simulationNativePayloadBytes;
             this.passageOwner = passageOwner;
             PathSearches = pathSearches;
             InspectedUnitRow = inspectedUnitRow;

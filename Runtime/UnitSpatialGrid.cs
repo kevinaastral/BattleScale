@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 
 namespace BattleScale.Simulation
@@ -14,8 +15,10 @@ namespace BattleScale.Simulation
         private NativeArray<int> writeHeads;
         private NativeArray<int> rows;
         private NativeArray<float2>.ReadOnly positions;
+        private long nativePayloadBytes;
 
         public double BuildMilliseconds { get; private set; }
+        public long NativePayloadBytes => nativePayloadBytes;
 
         public UnitSpatialGrid(float2 origin, int2 size, float cellWidth, int capacity)
         {
@@ -32,6 +35,10 @@ namespace BattleScale.Simulation
                 starts = new NativeArray<int>(checked(cells + 1), Allocator.Persistent);
                 writeHeads = new NativeArray<int>(cells, Allocator.Persistent);
                 rows = new NativeArray<int>(capacity, Allocator.Persistent);
+                nativePayloadBytes =
+                    (long)starts.Length * UnsafeUtility.SizeOf<int>() +
+                    (long)writeHeads.Length * UnsafeUtility.SizeOf<int>() +
+                    (long)rows.Length * UnsafeUtility.SizeOf<int>();
             }
             catch
             {
@@ -108,6 +115,7 @@ namespace BattleScale.Simulation
             if (writeHeads.IsCreated) writeHeads.Dispose();
             if (starts.IsCreated) starts.Dispose();
             positions = default;
+            nativePayloadBytes = 0;
         }
     }
 }

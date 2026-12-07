@@ -32,6 +32,8 @@ namespace BattleScale.Simulation
         private int passageOwner = -1;
         private long tick;
         private double stepMilliseconds;
+        private bool phaseTimingEnabled;
+        private TickPhaseTimings phaseTimings;
         private bool disposed;
         private EntityId inspectedUnit;
         private int pathSearches;
@@ -116,22 +118,46 @@ namespace BattleScale.Simulation
             return livingUnits[0] > 0 && livingUnits[1] > 0 && combat.StartBattle();
         }
 
+        public void EnablePhaseTimings()
+        {
+            ThrowIfDisposed();
+            phaseTimingEnabled = true;
+        }
+
         public void Step()
         {
             ThrowIfDisposed();
             long startTime = Stopwatch.GetTimestamp();
+            double commands = 0, admission = 0, advance = 0, prepare = 0, motion = 0;
+            double resolve = 0, passageUpdate = 0, recovery = 0, rebuild = 0;
+            long phaseStart = phaseTimingEnabled ? startTime : 0;
             ApplyCommands();
+            long phaseEnd = phaseTimingEnabled ? Stopwatch.GetTimestamp() : 0;
+            if (phaseTimingEnabled) { commands = ElapsedMilliseconds(phaseStart, phaseEnd); phaseStart = phaseEnd; }
             AdmitPassage();
+            if (phaseTimingEnabled) { phaseEnd = Stopwatch.GetTimestamp(); admission = ElapsedMilliseconds(phaseStart, phaseEnd); phaseStart = phaseEnd; }
             AdvanceSquads();
+            if (phaseTimingEnabled) { phaseEnd = Stopwatch.GetTimestamp(); advance = ElapsedMilliseconds(phaseStart, phaseEnd); phaseStart = phaseEnd; }
             combat.Prepare(units, grid, squads, passages, formationReady);
+            if (phaseTimingEnabled) { phaseEnd = Stopwatch.GetTimestamp(); prepare = ElapsedMilliseconds(phaseStart, phaseEnd); phaseStart = phaseEnd; }
             CommitUnitMotion();
+            if (phaseTimingEnabled) { phaseEnd = Stopwatch.GetTimestamp(); motion = ElapsedMilliseconds(phaseStart, phaseEnd); phaseStart = phaseEnd; }
             combat.Resolve(units, squads, livingUnits);
+            if (phaseTimingEnabled) { phaseEnd = Stopwatch.GetTimestamp(); resolve = ElapsedMilliseconds(phaseStart, phaseEnd); phaseStart = phaseEnd; }
             UpdatePassages();
+            if (phaseTimingEnabled) { phaseEnd = Stopwatch.GetTimestamp(); passageUpdate = ElapsedMilliseconds(phaseStart, phaseEnd); phaseStart = phaseEnd; }
             RestoreStalledFormations();
+            if (phaseTimingEnabled) { phaseEnd = Stopwatch.GetTimestamp(); recovery = ElapsedMilliseconds(phaseStart, phaseEnd); phaseStart = phaseEnd; }
             grid.Rebuild(units.Positions);
+            if (phaseTimingEnabled) { phaseEnd = Stopwatch.GetTimestamp(); rebuild = ElapsedMilliseconds(phaseStart, phaseEnd); }
+            if (phaseTimingEnabled)
+                phaseTimings = new TickPhaseTimings(commands, admission, advance, prepare, motion, resolve, passageUpdate, recovery, rebuild);
             tick++;
-            stepMilliseconds = (Stopwatch.GetTimestamp() - startTime) * (1000d / Stopwatch.Frequency);
+            stepMilliseconds = ElapsedMilliseconds(startTime, Stopwatch.GetTimestamp());
         }
+
+        private static double ElapsedMilliseconds(long start, long end) =>
+            (end - start) * (1000d / Stopwatch.Frequency);
 
         public void InspectUnit(float2 point, float radius)
         {
@@ -159,7 +185,8 @@ namespace BattleScale.Simulation
             units.TryGetRow(inspectedUnit, out int inspectedRow);
             return new BattleFrame(tick, units, squads, grid, inspectedRow, passages, pathSearches, passageOwner,
                 combat.Outcome, livingUnits, combat.AttackBuffer, combat.AttackCount, stepMilliseconds,
-                avoidance.CandidatesExamined + combat.CandidatesExamined);
+                avoidance.CandidatesExamined + combat.CandidatesExamined, phaseTimings,
+                units.NativePayloadBytes + grid.NativePayloadBytes);
         }
 
         private void ApplyCommands()

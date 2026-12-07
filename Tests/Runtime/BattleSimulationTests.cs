@@ -54,5 +54,50 @@ namespace BattleScale.Tests
             Assert.That(frame.GetSquad(0).Destination, Is.EqualTo(new float2(4, 0)));
             Assert.That(frame.Positions[0].x, Is.GreaterThan(0));
         }
+
+        [Test]
+        public void PhaseTimingsAreZeroByDefaultAndCollectedOnlyWhenEnabled()
+        {
+            using var ordinary = new BattleSimulation(new[] { new SquadSpawn(0, default, 1, 1, 1f) });
+            ordinary.Step();
+            TickPhaseTimings empty = ordinary.ReadFrame().PhaseTimings;
+            Assert.That(empty.CommandsAndPathPlanning, Is.Zero);
+            Assert.That(empty.GridRebuild, Is.Zero);
+
+            using var profiled = new BattleSimulation(new[] { new SquadSpawn(0, default, 1, 1, 1f) });
+            profiled.EnablePhaseTimings();
+            profiled.Step();
+            TickPhaseTimings timings = profiled.ReadFrame().PhaseTimings;
+            Assert.That(timings.CommandsAndPathPlanning, Is.GreaterThanOrEqualTo(0));
+            Assert.That(timings.PassageAdmission, Is.GreaterThanOrEqualTo(0));
+            Assert.That(timings.SquadAdvance, Is.GreaterThanOrEqualTo(0));
+            Assert.That(timings.CombatPrepare, Is.GreaterThanOrEqualTo(0));
+            Assert.That(timings.UnitMotionAndAvoidance, Is.GreaterThanOrEqualTo(0));
+            Assert.That(timings.CombatResolve, Is.GreaterThanOrEqualTo(0));
+            Assert.That(timings.PassageUpdate, Is.GreaterThanOrEqualTo(0));
+            Assert.That(timings.FormationRecovery, Is.GreaterThanOrEqualTo(0));
+            Assert.That(timings.GridRebuild, Is.GreaterThanOrEqualTo(0));
+            Assert.That(timings.GridRebuild + timings.CommandsAndPathPlanning + timings.PassageAdmission +
+                timings.SquadAdvance + timings.CombatPrepare + timings.UnitMotionAndAvoidance + timings.CombatResolve +
+                timings.PassageUpdate + timings.FormationRecovery, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void NativePayloadBytesArePositiveAndScaleWithUnitCapacity()
+        {
+            long small;
+            using (var battle = new BattleSimulation(new[] { new SquadSpawn(0, default, 2, 2, 1f) }))
+            {
+                battle.Step();
+                small = battle.ReadFrame().SimulationNativePayloadBytes;
+            }
+
+            using var larger = new BattleSimulation(new[] { new SquadSpawn(0, default, 20, 5, 1f) });
+            larger.Step();
+            long large = larger.ReadFrame().SimulationNativePayloadBytes;
+            Assert.That(small, Is.GreaterThan(0));
+            Assert.That(large, Is.GreaterThan(small));
+
+        }
     }
 }

@@ -34,6 +34,14 @@ The Open Battlefield workload checks that both movement orders are accepted and 
 
 The CSV stores each raw Tick duration, Grid build duration, query candidate count, calling-thread managed bytes, alive totals and per-team counts, attacks, outcome, and movement-specific counters. The summary reports nearest-rank P50/P95/P99. The environment file records Unity/build identity, source revision (set `BATTLESCALE_SOURCE_REVISION`), OS, CPU, RAM, graphics-device state, and scenario configuration. These measurements cover simulation Tick time; they do not measure rendered frame time. Capture 1k behavior successfully before increasing population or treating stress runs as representative results.
 
+Add `-benchProfile` to opt into per-phase Tick timings. This adds timestamp reads inside each `BattleSimulation.Step()`, so profile timings are instrumented and should not be directly compared with ordinary benchmark results. The additional `.profile.csv` contains one row per measured Tick and columns for commands/path planning, passage admission, squad advance, combat prepare, unit motion/avoidance, combat resolve, passage update, formation recovery and Grid rebuild. Its `.profile.summary.txt` gives nearest-rank P50/P95/P99 for every phase.
+
+The same profile output reports `SimulationNativePayloadBytes`, the exact element payload sum for the UnitStore and UnitSpatialGrid `NativeArray` allocations using their capacities and `UnsafeUtility.SizeOf<T>()`; allocator overhead and other simulation structures are excluded. `UnityTotalAllocatedBytes` and `UnityTotalReservedBytes` come from Unity's `Profiler.GetTotalAllocatedMemoryLong()` and `GetTotalReservedMemoryLong()` APIs and describe whole-Unity memory, not simulation-only memory.
+
+```powershell
+BattleScale.exe -batchmode -nographics -benchScenario dense-melee -benchUnits 1000 -benchWarmup 0 -benchTicks 300 -benchProfile -benchOutput <fresh-output-directory>
+```
+
 ## Rendered benchmark smoke runs
 
 `-benchRendered` runs the Open Battlefield movement workload in a visible, windowed Windows Player. Do not pass `-batchmode` or `-nographics`: the run requires an active graphics device and rejects Null Graphics. The consuming project must have URP assigned in both **Project Settings → Graphics** and **Project Settings → Quality**, and the sample must be imported. Use a fresh output directory for every run.

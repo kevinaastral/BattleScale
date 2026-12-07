@@ -6,9 +6,10 @@ This optional sample shows one way to host BattleScale's simulation in a Unity s
 
 - Unity 6000.5 or later
 - Unity Input System
+- Unity Screen Capture module (`com.unity.modules.screencapture`)
 - Universal Render Pipeline
 
-Install the Input System and Universal Render Pipeline packages in the host project before importing this sample. Use a URP project template, or assign a URP Pipeline Asset in **Project Settings → Graphics** and **Project Settings → Quality**. Set **Project Settings → Player → Active Input Handling** to **Input System Package (New)** or **Both**. Also ensure the host project has Unity Test Framework installed if you want to run the sample's scene integration tests. In Package Manager, select **BattleScale → Samples → Battlefield Demo → Import**. Unity imports it under `Assets/Samples/BattleScale/<package-version>/Battlefield Demo/`.
+Install the Input System, Screen Capture module, and Universal Render Pipeline packages in the host project before importing this sample. The Screen Capture module supplies the optional frame-recording command-line path used by the built Player. Use a URP project template, or assign a URP Pipeline Asset in **Project Settings → Graphics** and **Project Settings → Quality**. Set **Project Settings → Player → Active Input Handling** to **Input System Package (New)** or **Both**. Also ensure the host project has Unity Test Framework installed if you want to run the sample's scene integration tests. In Package Manager, select **BattleScale → Samples → Battlefield Demo → Import**. Unity imports it under `Assets/Samples/BattleScale/<package-version>/Battlefield Demo/`.
 
 Open `Scenes/Battlefield.unity` from the imported sample and press Play. The scene starts with two 500-unit teams. Left-click selects a squad; drag a box to select squads by their member bounds, and hold Shift to add or toggle selections. A quick right-click issues a move order; right-drag rotates the camera. Middle-drag or WASD pans, and the wheel zooms. Space pauses, Period advances one Tick while paused, `B` starts the open battle, `G` starts the narrow-gate scenario, `N` toggles neighbor inspection, `F2` opens settings, `F3` toggles the performance HUD, and `M` toggles the minimap.
 

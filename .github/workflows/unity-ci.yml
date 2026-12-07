@@ -1,0 +1,108 @@
+name: Unity CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unity-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    name: Edit Mode tests and Windows Player
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Create consuming project and import sample
+        shell: bash
+        run: |
+          cp -a .github/consumer .ci-consumer
+          mkdir -p ".ci-consumer/Assets/Samples/BattleScale/0.1.0"
+          cp -a "Samples~/BattlefieldDemo" ".ci-consumer/Assets/Samples/BattleScale/0.1.0/Battlefield Demo"
+
+      - name: Run core Edit Mode tests
+        id: core-tests
+        uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          projectPath: .ci-consumer
+          unityVersion: 6000.5.11f1
+          testMode: editmode
+          customParameters: -assemblyNames BattleScale.Tests
+          artifactsPath: .ci-artifacts/core
+          coverageEnabled: false
+
+      - name: Run demo Edit Mode tests
+        id: demo-tests
+        if: always()
+        uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          projectPath: .ci-consumer
+          unityVersion: 6000.5.11f1
+          testMode: editmode
+          customParameters: -assemblyNames BattleScale.Demo.Tests
+          artifactsPath: .ci-artifacts/demo
+          coverageEnabled: false
+
+      - name: Build Battlefield Demo Windows x64 Player
+        id: windows-build
+        if: always()
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+        with:
+          projectPath: .ci-consumer
+          targetPlatform: StandaloneWindows64
+          buildMethod: BattleScale.Editor.BuildWindowsPlayer.Build
+          customParameters: -buildOutput /github/workspace/.ci-consumer/Builds/Windows/BattleScale.exe
+          allowDirtyBuild: true
+
+      - name: Upload core Edit Mode report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-editmode-results
+          path: ${{ steps.core-tests.outputs.artifactsPath }}
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload demo Edit Mode report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-editmode-results
+          path: ${{ steps.demo-tests.outputs.artifactsPath }}
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload Windows x64 Player
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: battlescale-windows-x64
+          path: .ci-consumer/Builds/Windows/
+          if-no-files-found: warn
+          retention-days: 14

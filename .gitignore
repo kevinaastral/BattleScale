@@ -5,6 +5,8 @@
 /[Bb]uilds/
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
+/.ci-consumer/
+/.ci-artifacts/
 /.vs/
 /.idea/
 /*.csproj

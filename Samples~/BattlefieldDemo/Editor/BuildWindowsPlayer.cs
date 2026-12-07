@@ -13,7 +13,10 @@ namespace BattleScale.Editor
         {
             string output = Environment.GetEnvironmentVariable("BATTLESCALE_PLAYER_OUTPUT");
             if (string.IsNullOrWhiteSpace(output))
-                output = Path.GetFullPath("Builds/Windows/BattleScale.exe");
+                output = GetCommandLineOutput();
+            if (string.IsNullOrWhiteSpace(output))
+                output = Path.Combine(Directory.GetParent(Application.dataPath).FullName,
+                    "Builds", "Windows", "BattleScale.exe");
 
             output = Path.GetFullPath(output);
             Directory.CreateDirectory(Path.GetDirectoryName(output));
@@ -29,6 +32,15 @@ namespace BattleScale.Editor
                 throw new BuildFailedException($"Windows build ended with {report.summary.result}.");
 
             Debug.Log($"Windows player written to {output} ({report.summary.totalSize} bytes).");
+        }
+
+        private static string GetCommandLineOutput()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i + 1 < args.Length; i++)
+                if (args[i] == "-buildOutput")
+                    return args[i + 1];
+            return null;
         }
 
         private static string FindBattlefieldScene()

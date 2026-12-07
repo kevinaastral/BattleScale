@@ -63,7 +63,7 @@ public sealed class BattleScaleQuickStart : MonoBehaviour
 
 The sample stages a battle between two 500-unit armies on an original low-poly 3D field. An oblique perspective camera shows the infantry and archers in the foreground and the formations behind them. The sample draws units in instanced batches using meshes generated in C#.
 
-The core package has no rendering or input-system dependency. To import the playable sample, first add the Input System and Universal Render Pipeline to the host project. Use a URP project template, or assign a URP Pipeline Asset under **Project Settings → Graphics** and **Project Settings → Quality**. Set **Project Settings → Player → Active Input Handling** to **Input System Package (New)** or **Both**, then select **BattleScale → Samples → Battlefield Demo → Import** in Package Manager. The sample includes the scene, controls, combat display, and benchmark entry point. If the sample is already installed, update the package, then reimport the sample to get the new scene.
+The core package has no rendering or input-system dependency. To import the playable sample, first add the Input System, the built-in Screen Capture module (`com.unity.modules.screencapture`), and Universal Render Pipeline to the host project. Use a URP project template, or assign a URP Pipeline Asset under **Project Settings → Graphics** and **Project Settings → Quality**. Set **Project Settings → Player → Active Input Handling** to **Input System Package (New)** or **Both**, then select **BattleScale → Samples → Battlefield Demo → Import** in Package Manager. The sample includes the scene, controls, combat display, and benchmark entry point. If the sample is already installed, update the package, then reimport the sample to get the new scene.
 
 Open `Assets/Samples/BattleScale/<package-version>/Battlefield Demo/Scenes/Battlefield.unity` after import. Left-click selects and drag-box selects squads; Shift adds/toggles a selection. Quick right-click moves, right-drag rotates, middle-drag/WASD pans, and the wheel zooms. Space pauses, Period steps, `B` starts battle, `G` starts the gate scenario, `F2` opens the camera/LOD settings, `F3` toggles the CPU-oriented performance HUD, and `M` toggles the minimap. Full setup details are in [the sample README](Samples~/BattlefieldDemo/README.md).
 
@@ -75,7 +75,7 @@ Open `Assets/Samples/BattleScale/<package-version>/Battlefield Demo/Scenes/Battl
 - Infantry, archer, and Guardian combat with range, cooldowns, direct armor mitigation, same-tick damage, casualty removal, and a battle outcome.
 - A visible Tick order, a narrow public substitution boundary, Edit Mode regression coverage, and archived benchmark data.
 
-BattleScale has progressed beyond its first M0–M3 package delivery through M9 combat, performance, and presentation work. The [roadmap](Documentation~/project-roadmap.md) separates completed evidence from remaining work: repeated 20k/50k capacity estimates, the deferred GameObject-versus-instancing comparison, CI, license selection, and the proposed 90-second video/release acceptance. The 10,000-unit fixed-control result remains a movement-only measurement with rendering and combat disabled; its archived Tick P95 is 55.17 ms, above the 50 ms budget for 20 Hz. Other workload results use their own configurations and are not interchangeable with that control.
+BattleScale has progressed beyond its first M0–M3 package delivery through M9 combat, performance, and presentation work. The [roadmap](Documentation~/project-roadmap.md) separates completed evidence from remaining work: repeated 20k/50k capacity estimates, the deferred GameObject-versus-instancing comparison, a passing remote CI run after Unity license secrets are configured, repository license selection, and the proposed 90-second video/release acceptance. The CI workflow is implemented and ready for that first remote run. The 10,000-unit fixed-control result remains a movement-only measurement with rendering and combat disabled; its archived Tick P95 is 55.17 ms, above the 50 ms budget for 20 Hz. Other workload results use their own configurations and are not interchangeable with that control.
 
 ## Tests and measurements
 
@@ -87,7 +87,7 @@ The core package tests live in `Tests/Runtime`. To expose them from a Git depend
 
 Run `BattleScale.Tests` in Unity Test Runner under Edit Mode. The package tests verify storage lifecycle, movement orders, formation recovery, passage traffic, avoidance, query results, and combat. The optional sample has a separate `BattleScale.Demo.Tests` scene-integration assembly.
 
-Raw samples, machine details, and the archived test result are in [the performance report](Documentation~/performance/README.md). Measurements distinguish simulated Tick time from rendered frame time; no 10,000-unit 60 FPS claim is made.
+Raw samples, machine details, and the archived test result are in [the performance report](Documentation~/performance/README.md). Measurements distinguish simulated Tick time from rendered frame time; no 10,000-unit 60 FPS claim is made. The [CI and release guide](Documentation~/ci-release.md) explains the consuming-project GitHub Actions workflow, local reproduction, artifact downloads, and remaining release decisions.
 
 ## Package layout
 

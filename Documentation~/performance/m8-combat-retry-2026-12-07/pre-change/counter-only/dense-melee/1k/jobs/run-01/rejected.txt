@@ -1,0 +1,1 @@
+Rejected: launch attempt exited without producing benchmark CSV, summary, or environment output. It is excluded; runs 03, 04, and 05 provide the three accepted counter-only repeats.

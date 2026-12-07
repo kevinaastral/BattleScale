@@ -34,6 +34,7 @@ namespace BattleScale.Simulation
         public EntityId Target;
         public float Health;
         public int CooldownTicks;
+        public int TargetSearchDelayTicks;
     }
 
     internal readonly struct UnitStats

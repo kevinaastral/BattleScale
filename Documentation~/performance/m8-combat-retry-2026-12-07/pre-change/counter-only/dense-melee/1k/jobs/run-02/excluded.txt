@@ -1,0 +1,1 @@
+Excluded from the accepted repeated count set because the environment file records Source revision as unspecified. It retains its raw CSV/summary and is not edited. Runs 03, 04, and 05 have the documented counter-only source fingerprint and common build GUID.

@@ -1,0 +1,1 @@
+BattleScale.exe -batchmode -nographics -benchUnits 10000 -benchScenario ranged-warfare -benchWarmup 0 -benchTicks 120 -benchMotionBackend jobs -benchOutput Documentation~\performance\m8-combat-retry-2026-12-07\pre-change\ranged-warfare\10k\jobs\run-02

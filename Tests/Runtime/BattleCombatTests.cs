@@ -168,6 +168,146 @@ namespace BattleScale.Tests
             Assert.That(observedCombat, Is.True, "Units should re-engage after both staging moves finish.");
         }
 
+        [Test]
+        public void FailedSearchesAreStaggeredAndUnitsEnteringSightAreFoundWithinThreeTicks()
+        {
+            using var combat = new CombatHarness(new[] { new float2(-20, 0), new float2(20, 0) }, new[] { 0, 1 });
+            combat.Prepare(0);
+            Assert.That(combat.System.TargetSearchesThisTick, Is.EqualTo(2));
+            Assert.That(combat.System.HasTarget(0), Is.False);
+
+            combat.Store.CommitMotion(1, new float2(5, 0), default);
+            combat.Grid.Rebuild(combat.Store.Positions);
+            int foundAt0 = -1, foundAt1 = -1;
+            for (int tick = 1; tick <= 3; tick++)
+            {
+                combat.Prepare(tick);
+                if (foundAt0 < 0 && combat.System.HasTarget(0)) foundAt0 = tick;
+                if (foundAt1 < 0 && combat.System.HasTarget(1)) foundAt1 = tick;
+            }
+
+            Assert.That(foundAt0, Is.InRange(1, 3));
+            Assert.That(foundAt1, Is.InRange(1, 3));
+        }
+
+        [Test]
+        public void ValidTargetIsRetainedWithoutAnotherFullSearch()
+        {
+            using var combat = new CombatHarness(new[] { new float2(-2, 0), new float2(2, 0) }, new[] { 0, 1 });
+            combat.Prepare(0);
+            Assert.That(combat.System.HasTarget(0), Is.True);
+            Assert.That(combat.System.TargetSearchesThisTick, Is.EqualTo(2));
+
+            combat.Prepare(1);
+
+            Assert.That(combat.System.HasTarget(0), Is.True);
+            Assert.That(combat.System.TargetSearchesThisTick, Is.Zero);
+        }
+
+        [Test]
+        public void DeadStoredTargetIsReacquiredImmediately()
+        {
+            using var combat = new CombatHarness(
+                new[] { float2.zero, new float2(2, 0), new float2(5, 0) }, new[] { 0, 1, 1 });
+            EntityId firstTarget = combat.Store.GetEntityAtRow(1);
+            EntityId secondTarget = combat.Store.GetEntityAtRow(2);
+            combat.Prepare(0);
+            Assert.That(combat.Store.Combat[0].Target, Is.EqualTo(firstTarget));
+
+            Assert.That(combat.Store.TryRemove(firstTarget), Is.True);
+            combat.Grid.Rebuild(combat.Store.Positions);
+            combat.Prepare(1);
+
+            Assert.That(combat.System.TargetSearchesThisTick, Is.EqualTo(1));
+            Assert.That(combat.Store.Combat[0].Target, Is.EqualTo(secondTarget));
+        }
+
+        [Test]
+        public void FailedSearchCadenceIsDeterministicAcrossIdenticalRuns()
+        {
+            int[] first = SearchSequence();
+            int[] second = SearchSequence();
+            Assert.That(second, Is.EqualTo(first));
+            Assert.That(first, Is.EqualTo(new[] { 4, 2, 1, 1, 2, 1, 1, 2, 1, 1, 2, 1 }));
+        }
+
+        [Test]
+        public void RepeatedBattleProducesTheSameCombatAndOutcomeTrace()
+        {
+            Assert.That(RunCombatTrace(), Is.EqualTo(RunCombatTrace()));
+        }
+
+        private static int[] RunCombatTrace()
+        {
+            using var battle = new BattleSimulation(new[]
+            {
+                new SquadSpawn(0, new float2(-3, 0), 4, 2, 1),
+                new SquadSpawn(1, new float2(3, 0), 4, 2, 1)
+            });
+            battle.StartBattle();
+            var trace = new int[60 * 4];
+            for (int tick = 0; tick < 60; tick++)
+            {
+                battle.Step();
+                var frame = battle.ReadFrame();
+                trace[tick * 4] = (int)frame.Outcome;
+                trace[tick * 4 + 1] = frame.GetLivingCount(0);
+                trace[tick * 4 + 2] = frame.GetLivingCount(1);
+                trace[tick * 4 + 3] = frame.Attacks.Length;
+            }
+            return trace;
+        }
+
+        private static int[] SearchSequence()
+        {
+            using var combat = new CombatHarness(
+                new[] { new float2(-20, 0), new float2(20, 0), new float2(-25, 0), new float2(25, 0) },
+                new[] { 0, 1, 0, 1 });
+            var searches = new int[12];
+            for (int tick = 0; tick < searches.Length; tick++)
+            {
+                combat.Prepare(tick);
+                searches[tick] = combat.System.TargetSearchesThisTick;
+            }
+            return searches;
+        }
+
+        private sealed class CombatHarness : System.IDisposable
+        {
+            public readonly UnitStore Store;
+            public readonly UnitSpatialGrid Grid;
+            public readonly CombatSystem System;
+            private readonly SquadFrame[] squads;
+            private readonly SquadPassage[] passages;
+            private readonly bool[] formationReady;
+
+            public CombatHarness(float2[] positions, int[] teams)
+            {
+                Store = new UnitStore(positions.Length);
+                Grid = new UnitSpatialGrid(new float2(-50), new int2(50), 2, positions.Length);
+                System = new CombatSystem(positions.Length, positions.Length);
+                squads = new SquadFrame[positions.Length];
+                passages = new SquadPassage[positions.Length];
+                formationReady = new bool[positions.Length];
+                for (int i = 0; i < positions.Length; i++)
+                {
+                    Store.TryCreate(positions[i], default, out _, new FormationSlot(i, default));
+                    squads[i] = new SquadFrame(teams[i], positions[i], positions[i]);
+                    formationReady[i] = true;
+                }
+                System.StartBattle();
+                Grid.Rebuild(Store.Positions);
+            }
+
+            public void Prepare(long tick) => System.Prepare(Store, Grid, squads, passages, formationReady, tick);
+
+            public void Dispose()
+            {
+                Grid.Dispose();
+                Store.Dispose();
+            }
+        }
+
         private static int CountSquadUnits(BattleFrame frame, int squad)
         {
             int count = 0;

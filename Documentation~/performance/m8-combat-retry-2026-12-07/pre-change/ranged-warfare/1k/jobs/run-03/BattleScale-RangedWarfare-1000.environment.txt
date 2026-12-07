@@ -1,0 +1,25 @@
+﻿Unity: 6000.5.11f1
+Build: 2f89d4c37cea4f659dd7f0aabe7c1638
+Source revision: 846f6024fd6da1dbc7df2c1cc53d36dddde48032b43308d14534da0e1d0269fa
+OS: Windows 11  (10.0.26300)
+CPU: 12th Gen Intel(R) Core(TM) i5-12600KF (16 logical processors)
+RAM MB: 32581
+Graphics: Null
+Rendering: disabled (headless)
+Scenario: RangedWarfare
+Units configured: 1000
+Active units team 0/1: 500/500
+Off-lane observer units team 0/1: 0/0
+Warmup ticks: 0
+Sample ticks: 120
+Opening orders accepted: 0
+Per-phase profiling: disabled
+Motion backend: Unity Jobs C#
+Configuration: two opposing archer formations start combat with front ranks 6 m apart, inside the 8 m range; default archer health/damage/range/cooldown
+Tick seconds: 0.05
+Grid cell width meters: 2
+Map bounds min/max: (-75.000,-30.500) / (75.000,30.500)
+Squad 0 role/team/kind/count/columns/spacing/center/destination: active/0/Archer/500/23/1.000/(-14.000,0.000)/(-14.000,0.000)
+Squad 1 role/team/kind/count/columns/spacing/center/destination: active/1/Archer/500/23/1.000/(14.000,0.000)/(14.000,0.000)
+Measurements: BattleSimulation.StepMilliseconds, GridBuildMilliseconds, CandidatesExamined, GC allocated bytes per calling thread; attacks and population sampled from BattleFrame.
+Raw data: BattleScale-RangedWarfare-1000.csv

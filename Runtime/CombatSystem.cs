@@ -13,11 +13,14 @@ namespace BattleScale.Simulation
         private readonly AttackEvent[] attacks;
         private int attackCount;
 
+        private const int TargetSearchRetryPeriod = 3;
+
         public BattleOutcome Outcome { get; private set; }
         public ReadOnlySpan<AttackEvent> Attacks => attacks.AsSpan(0, attackCount);
         public AttackEvent[] AttackBuffer => attacks;
         public int AttackCount => attackCount;
         public long CandidatesExamined { get; private set; }
+        internal int TargetSearchesThisTick { get; private set; }
 
         public CombatSystem(int capacity, int squadCount)
         {
@@ -43,10 +46,11 @@ namespace BattleScale.Simulation
         public float2 MovementTarget(int row) => movementTargets[row];
 
         public void Prepare(UnitStore units, UnitSpatialGrid grid, SquadFrame[] squads,
-            SquadPassage[] passages, bool[] formationReady)
+            SquadPassage[] passages, bool[] formationReady, long tick)
         {
             attackCount = 0;
             CandidatesExamined = 0;
+            TargetSearchesThisTick = 0;
             Array.Clear(hasTarget, 0, units.Count);
             Array.Clear(engagedSquads, 0, engagedSquads.Length);
             if (Outcome != BattleOutcome.Ongoing)
@@ -65,6 +69,7 @@ namespace BattleScale.Simulation
                     !formationReady[formation.Squad])
                 {
                     state.Target = default;
+                    state.TargetSearchDelayTicks = 0;
                     states[row] = state;
                     continue;
                 }
@@ -72,11 +77,29 @@ namespace BattleScale.Simulation
                 engagedSquads[formation.Squad] = true;
                 state.CooldownTicks = math.max(0, state.CooldownTicks - 1);
                 UnitStats stats = UnitStats.For(kinds[row]);
-                if (!TryKeepTarget(units, positions, formations, squads, row, state.Target, stats.SightRange,
-                    out int targetRow))
+                bool hasStoredTarget = state.Target.Generation != 0;
+                int targetRow = -1;
+                bool hasValidTarget = hasStoredTarget && TryKeepTarget(units, positions, formations, squads,
+                    row, state.Target, stats.SightRange, out targetRow);
+                if (hasValidTarget)
                 {
-                    targetRow = FindTarget(units, grid, positions, formations, squads, row, stats.SightRange);
-                    state.Target = targetRow < 0 ? default : units.GetEntityAtRow(targetRow);
+                    state.TargetSearchDelayTicks = 0;
+                }
+                else if (hasStoredTarget || state.TargetSearchDelayTicks == 0)
+                    SearchTarget(units, grid, positions, formations, squads, row, stats.SightRange, tick,
+                        ref state, out targetRow);
+                else
+                {
+                    state.TargetSearchDelayTicks--;
+                    targetRow = -1;
+                    if (state.TargetSearchDelayTicks == 0)
+                        SearchTarget(units, grid, positions, formations, squads, row, stats.SightRange, tick,
+                            ref state, out targetRow);
+                    else
+                    {
+                        states[row] = state;
+                        continue;
+                    }
                 }
 
                 states[row] = state;
@@ -91,6 +114,26 @@ namespace BattleScale.Simulation
                     ? target - math.normalizesafe(delta) * stats.Range
                     : positions[row];
             }
+        }
+
+        private void SearchTarget(UnitStore units, UnitSpatialGrid grid,
+            Unity.Collections.NativeArray<float2>.ReadOnly positions,
+            Unity.Collections.NativeArray<FormationSlot>.ReadOnly formations, SquadFrame[] squads,
+            int row, float sightRange, long tick, ref CombatState state, out int targetRow)
+        {
+            TargetSearchesThisTick++;
+            targetRow = FindTarget(units, grid, positions, formations, squads, row, sightRange);
+            if (targetRow >= 0)
+            {
+                state.Target = units.GetEntityAtRow(targetRow);
+                state.TargetSearchDelayTicks = 0;
+                return;
+            }
+
+            state.Target = default;
+            int slotPhase = units.GetEntityAtRow(row).Slot % TargetSearchRetryPeriod;
+            int tickPhase = (int)(tick % TargetSearchRetryPeriod);
+            state.TargetSearchDelayTicks = (slotPhase - tickPhase + TargetSearchRetryPeriod) % TargetSearchRetryPeriod + 1;
         }
 
         public void Resolve(UnitStore units, SquadFrame[] squads, int[] livingUnits)

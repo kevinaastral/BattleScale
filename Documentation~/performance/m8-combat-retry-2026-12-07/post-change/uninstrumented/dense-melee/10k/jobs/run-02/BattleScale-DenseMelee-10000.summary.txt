@@ -1,0 +1,23 @@
+﻿Scenario: DenseMelee
+Units configured: 10000
+Units active in scenario: 10000
+Motion backend: Unity Jobs C#
+Warmup ticks: 0
+Measured ticks: 120
+Accepted opening orders: 0
+Tick P50/P95/P99 ms: 83.6621 / 111.2615 / 231.9350
+Grid P50/P95/P99 ms: 1.0975 / 1.1763 / 1.3949
+Query candidates P50/P95/P99: 6657167 / 7467361 / 16080225
+Full target searches per Tick P50/P95/P99: 2110 / 2389 / 5076
+Managed bytes per Tick P50/P95/P99: 0 / 0 / 0
+Alive team 0 min/max: 4909 / 5000
+Alive team 1 min/max: 4913 / 5000
+Total attacks team 0/1: 711 / 719
+Infantry attacks team 0/1: 711 / 719
+Archer attacks team 0/1: 0 / 0
+Ongoing samples: 120
+Terminal samples: 0
+NotStarted samples: 0
+Samples with SingleFile squads: 0; peak active SingleFile units team 0/1: 0 / 0
+Samples with Reforming squads: 0
+Gate crossings: not applicable

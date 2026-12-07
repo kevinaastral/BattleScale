@@ -146,7 +146,7 @@ namespace BattleScale.Simulation
             if (phaseTimingEnabled) { phaseEnd = Stopwatch.GetTimestamp(); admission = ElapsedMilliseconds(phaseStart, phaseEnd); phaseStart = phaseEnd; }
             AdvanceSquads();
             if (phaseTimingEnabled) { phaseEnd = Stopwatch.GetTimestamp(); advance = ElapsedMilliseconds(phaseStart, phaseEnd); phaseStart = phaseEnd; }
-            combat.Prepare(units, grid, squads, passages, formationReady);
+            combat.Prepare(units, grid, squads, passages, formationReady, tick);
             if (phaseTimingEnabled) { phaseEnd = Stopwatch.GetTimestamp(); prepare = ElapsedMilliseconds(phaseStart, phaseEnd); phaseStart = phaseEnd; }
             CommitUnitMotion();
             if (phaseTimingEnabled) { phaseEnd = Stopwatch.GetTimestamp(); motion = ElapsedMilliseconds(phaseStart, phaseEnd); phaseStart = phaseEnd; }
@@ -197,6 +197,8 @@ namespace BattleScale.Simulation
                 avoidance.CandidatesExamined + combat.CandidatesExamined, phaseTimings,
                 units.NativePayloadBytes + grid.NativePayloadBytes + avoidance.NativePayloadBytes);
         }
+
+        internal int TargetSearchesLastStep => combat.TargetSearchesThisTick;
 
         private void ApplyCommands()
         {

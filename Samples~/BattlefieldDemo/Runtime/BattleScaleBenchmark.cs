@@ -37,6 +37,7 @@ namespace BattleScale.UnityHost
             public readonly long[] UnityReserved;
             public readonly double[] Grid;
             public readonly long[] Candidates;
+            public readonly int[] TargetSearches;
             public readonly long[] Allocated;
             public readonly int[] Alive0;
             public readonly int[] Alive1;
@@ -59,6 +60,7 @@ namespace BattleScale.UnityHost
             public Samples(int count, bool profile)
             {
                 Tick = new double[count]; Grid = new double[count]; Candidates = new long[count];
+                TargetSearches = new int[count];
                 if (profile)
                 {
                     Phases = new TickPhaseTimings[count]; NativePayload = new long[count];
@@ -207,6 +209,7 @@ namespace BattleScale.UnityHost
                 }
                 samples.Grid[sample] = frame.GridBuildMilliseconds;
                 samples.Candidates[sample] = frame.CandidatesExamined;
+                samples.TargetSearches[sample] = battle.TargetSearchesLastStep;
                 samples.Allocated[sample] = allocated;
                 samples.Alive0[sample] = frame.GetLivingCount(0);
                 samples.Alive1[sample] = frame.GetLivingCount(1);
@@ -665,10 +668,10 @@ namespace BattleScale.UnityHost
 
         private static string Csv(Samples s)
         {
-            var csv = new StringBuilder("SampleTick,StepMilliseconds,GridBuildMilliseconds,QueryCandidates,AllocatedBytes,AliveUnits,AliveTeam0,AliveTeam1,AttacksTeam0,AttacksTeam1,InfantryAttacksTeam0,InfantryAttacksTeam1,ArcherAttacksTeam0,ArcherAttacksTeam1,Outcome,SingleFileSquads,ReformingSquads,ActiveSingleFileUnitsTeam0,ActiveSingleFileUnitsTeam1,CrossingsTeam0,CrossingsTeam1,TraveledMetersSquad0,TraveledMetersSquad1\n");
+            var csv = new StringBuilder("SampleTick,StepMilliseconds,GridBuildMilliseconds,QueryCandidates,FullTargetSearches,AllocatedBytes,AliveUnits,AliveTeam0,AliveTeam1,AttacksTeam0,AttacksTeam1,InfantryAttacksTeam0,InfantryAttacksTeam1,ArcherAttacksTeam0,ArcherAttacksTeam1,Outcome,SingleFileSquads,ReformingSquads,ActiveSingleFileUnitsTeam0,ActiveSingleFileUnitsTeam1,CrossingsTeam0,CrossingsTeam1,TraveledMetersSquad0,TraveledMetersSquad1\n");
             for (int i = 0; i < s.Tick.Length; i++)
                 csv.Append(i.ToString(CultureInfo.InvariantCulture)).Append(',').Append(Format(s.Tick[i])).Append(',')
-                    .Append(Format(s.Grid[i])).Append(',').Append(s.Candidates[i]).Append(',').Append(s.Allocated[i]).Append(',')
+                    .Append(Format(s.Grid[i])).Append(',').Append(s.Candidates[i]).Append(',').Append(s.TargetSearches[i]).Append(',').Append(s.Allocated[i]).Append(',')
                     .Append(s.Alive0[i] + s.Alive1[i]).Append(',').Append(s.Alive0[i]).Append(',').Append(s.Alive1[i]).Append(',').Append(s.Attacks0[i]).Append(',').Append(s.Attacks1[i]).Append(',')
                     .Append(s.Infantry0[i]).Append(',').Append(s.Infantry1[i]).Append(',').Append(s.Archer0[i]).Append(',').Append(s.Archer1[i]).Append(',')
                     .Append(((BattleOutcome)s.Outcome[i]).ToString()).Append(',').Append(s.SingleFileSquads[i]).Append(',').Append(s.ReformingSquads[i]).Append(',')
@@ -679,11 +682,12 @@ namespace BattleScale.UnityHost
 
         private static string ProfileCsv(Samples s)
         {
-            var csv = new StringBuilder("SampleTick,StepMilliseconds,CommandsAndPathPlanningMs,PassageAdmissionMs,SquadAdvanceMs,CombatPrepareMs,UnitMotionAndAvoidanceMs,MotionJobScheduleMs,MotionJobCompleteWaitMs,CombatResolveMs,PassageUpdateMs,FormationRecoveryMs,GridRebuildMs,SimulationNativePayloadBytes,UnityTotalAllocatedBytes,UnityTotalReservedBytes\n");
+            var csv = new StringBuilder("SampleTick,StepMilliseconds,FullTargetSearches,CommandsAndPathPlanningMs,PassageAdmissionMs,SquadAdvanceMs,CombatPrepareMs,UnitMotionAndAvoidanceMs,MotionJobScheduleMs,MotionJobCompleteWaitMs,CombatResolveMs,PassageUpdateMs,FormationRecoveryMs,GridRebuildMs,SimulationNativePayloadBytes,UnityTotalAllocatedBytes,UnityTotalReservedBytes\n");
             for (int i = 0; i < s.Tick.Length; i++)
             {
                 TickPhaseTimings p = s.Phases[i];
                 csv.Append(i.ToString(CultureInfo.InvariantCulture)).Append(',').Append(Format(s.Tick[i])).Append(',')
+                    .Append(s.TargetSearches[i]).Append(',')
                     .Append(Format(p.CommandsAndPathPlanning)).Append(',').Append(Format(p.PassageAdmission)).Append(',')
                     .Append(Format(p.SquadAdvance)).Append(',').Append(Format(p.CombatPrepare)).Append(',')
                     .Append(Format(p.UnitMotionAndAvoidance)).Append(',').Append(Format(p.MotionJobSchedule)).Append(',')
@@ -717,7 +721,9 @@ namespace BattleScale.UnityHost
                 .Append("Unity total allocated bytes P50/P95/P99: ").Append(Percentile(s.UnityAllocated, .50)).Append(" / ")
                 .Append(Percentile(s.UnityAllocated, .95)).Append(" / ").Append(Percentile(s.UnityAllocated, .99)).Append('\n')
                 .Append("Unity total reserved bytes P50/P95/P99: ").Append(Percentile(s.UnityReserved, .50)).Append(" / ")
-                .Append(Percentile(s.UnityReserved, .95)).Append(" / ").Append(Percentile(s.UnityReserved, .99)).Append('\n');
+                .Append(Percentile(s.UnityReserved, .95)).Append(" / ").Append(Percentile(s.UnityReserved, .99)).Append('\n')
+                .Append("Full target searches per Tick P50/P95/P99: ").Append(Invariant(Percentile(s.TargetSearches, .50))).Append(" / ")
+                .Append(Invariant(Percentile(s.TargetSearches, .95))).Append(" / ").Append(Invariant(Percentile(s.TargetSearches, .99))).Append('\n');
             return text.ToString();
         }
 
@@ -746,6 +752,8 @@ namespace BattleScale.UnityHost
                 .Append(Format4(Percentile(s.Grid, .95))).Append(" / ").Append(Format4(Percentile(s.Grid, .99))).Append('\n')
                 .Append("Query candidates P50/P95/P99: ").Append(Invariant(Percentile(s.Candidates, .50))).Append(" / ")
                 .Append(Invariant(Percentile(s.Candidates, .95))).Append(" / ").Append(Invariant(Percentile(s.Candidates, .99))).Append('\n')
+                .Append("Full target searches per Tick P50/P95/P99: ").Append(Invariant(Percentile(s.TargetSearches, .50))).Append(" / ")
+                .Append(Invariant(Percentile(s.TargetSearches, .95))).Append(" / ").Append(Invariant(Percentile(s.TargetSearches, .99))).Append('\n')
                 .Append("Managed bytes per Tick P50/P95/P99: ").Append(Invariant(Percentile(s.Allocated, .50))).Append(" / ")
                 .Append(Invariant(Percentile(s.Allocated, .95))).Append(" / ").Append(Invariant(Percentile(s.Allocated, .99))).Append('\n')
                 .Append("Alive team 0 min/max: ").Append(Invariant(Min(s.Alive0))).Append(" / ").Append(Invariant(Max(s.Alive0))).Append('\n')

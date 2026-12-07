@@ -1,0 +1,23 @@
+﻿Scenario: RangedWarfare
+Units configured: 10000
+Units active in scenario: 10000
+Motion backend: Unity Jobs C#
+Warmup ticks: 0
+Measured ticks: 120
+Accepted opening orders: 0
+Tick P50/P95/P99 ms: 86.9788 / 128.2086 / 340.8475
+Grid P50/P95/P99 ms: 1.0924 / 1.1927 / 1.3437
+Query candidates P50/P95/P99: 6868620 / 8445853 / 19711124
+Full target searches per Tick P50/P95/P99: 2069 / 2242 / 5722
+Managed bytes per Tick P50/P95/P99: 0 / 0 / 0
+Alive team 0 min/max: 4878 / 5000
+Alive team 1 min/max: 4879 / 5000
+Total attacks team 0/1: 803 / 806
+Infantry attacks team 0/1: 0 / 0
+Archer attacks team 0/1: 803 / 806
+Ongoing samples: 120
+Terminal samples: 0
+NotStarted samples: 0
+Samples with SingleFile squads: 0; peak active SingleFile units team 0/1: 0 / 0
+Samples with Reforming squads: 0
+Gate crossings: not applicable

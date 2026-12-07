@@ -47,7 +47,6 @@ jobs:
           testMode: editmode
           customParameters: -assemblyNames BattleScale.Tests
           artifactsPath: .ci-artifacts/core
-          coverageEnabled: false
 
       - name: Run demo Edit Mode tests
         id: demo-tests
@@ -66,7 +65,6 @@ jobs:
           testMode: editmode
           customParameters: -assemblyNames BattleScale.Demo.Tests
           artifactsPath: .ci-artifacts/demo
-          coverageEnabled: false
 
       - name: Build Battlefield Demo Windows x64 Player
         id: windows-build

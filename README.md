@@ -2,6 +2,12 @@
 
 ![BattleScale oblique 3D battle from the opening formations to the result](Documentation~/media/BattleScale-battle-demo.gif)
 
+The GIF above is a short, accelerated view of the complete battle (13.28 seconds). The captioned project overview below runs for 85.48 seconds, slows the full battle for inspection, and adds feature and performance evidence cards.
+
+### Captioned project overview
+
+![Captioned BattleScale project overview with slowed battle playback, system features, and benchmark limits](Documentation~/media/BattleScale-demo-90s-captioned.gif)
+
 BattleScale is a Unity package and engineering portfolio project for large, player-commanded RTS armies. The reusable package contains a focused simulation core: a dense native unit store, formation movement, shared A* routes, a uniform spatial grid, ORCA local avoidance, swept collision checks, combat, and deterministic Edit Mode tests.
 
 The repository itself is the Unity Package Manager package. It does not contain a Unity project, generated Library data, or project-specific rendering settings. An optional battlefield sample supplies a scene and Unity host without adding those assets to every project's imported package.

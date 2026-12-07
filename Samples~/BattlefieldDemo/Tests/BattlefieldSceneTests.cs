@@ -65,12 +65,16 @@ namespace BattleScale.Demo.Tests
                 Vector2 origin = camera.WorldToScreenPoint(new Vector3(center.x, 0, center.y));
                 InputSystem.QueueStateEvent(mouse, new MouseState { position = origin }.WithButton(MouseButton.Left));
                 yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = origin });
+                yield return null;
                 Assert.That(host.SelectedSquads, Is.EqualTo(new[] { 2 }));
                 Vector2 target = camera.WorldToScreenPoint(Vector3.zero);
                 InputSystem.QueueStateEvent(mouse, new MouseState { position = target }.WithButton(MouseButton.Right));
                 yield return null;
                 Assert.That(host.Frame.Tick, Is.EqualTo(tick));
                 Assert.That(host.Frame.GetSquad(2).Center, Is.EqualTo(center));
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = target });
+                yield return null;
 
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Period));
                 yield return null;
@@ -83,6 +87,9 @@ namespace BattleScale.Demo.Tests
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState());
                 yield return null;
                 InputSystem.QueueStateEvent(mouse, new MouseState { position = across }.WithButton(MouseButton.Right));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = across });
+                yield return null;
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Period));
                 yield return null;
                 Assert.That(host.Frame.GetSquad(2).MoveOrder, Is.EqualTo(MoveOrderStatus.Accepted));
@@ -96,6 +103,8 @@ namespace BattleScale.Demo.Tests
                 Vector2 unitScreen = camera.WorldToScreenPoint(new Vector3(unitPosition.x, 0, unitPosition.y));
                 InputSystem.QueueStateEvent(mouse, new MouseState { position = unitScreen }.WithButton(MouseButton.Left));
                 yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = unitScreen });
+                yield return null;
                 Assert.That(host.Frame.InspectedUnitRow, Is.Zero);
                 Assert.That(host.SelectedSquads, Is.EqualTo(new[] { 2 }));
                 Assert.That(host.Frame.Tick, Is.EqualTo(tick + 2));
@@ -104,19 +113,27 @@ namespace BattleScale.Demo.Tests
                 InputSystem.QueueStateEvent(mouse, new MouseState());
                 yield return null;
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.N));
-                Vector2 first = camera.WorldToScreenPoint(new Vector3(-31, 0, -26));
+                yield return null;
+                var firstCenter = host.Frame.GetSquad(0).Center;
+                Vector2 first = camera.WorldToScreenPoint(new Vector3(firstCenter.x, 0, firstCenter.y));
                 InputSystem.QueueStateEvent(mouse, new MouseState { position = first }.WithButton(MouseButton.Left));
                 yield return null;
-                InputSystem.QueueStateEvent(mouse, new MouseState());
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = first });
                 yield return null;
+                Assert.That(host.SelectedSquads, Is.EqualTo(new[] { 0 }));
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
-                Vector2 second = camera.WorldToScreenPoint(new Vector3(-31, 0, -13));
+                var secondCenter = host.Frame.GetSquad(1).Center;
+                Vector2 second = camera.WorldToScreenPoint(new Vector3(secondCenter.x, 0, secondCenter.y));
                 InputSystem.QueueStateEvent(mouse, new MouseState { position = second }.WithButton(MouseButton.Left));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = second });
                 yield return null;
                 Assert.That(host.SelectedSquads, Is.EqualTo(new[] { 0, 1 }));
 
                 Vector2 pairTarget = camera.WorldToScreenPoint(new Vector3(-18, 0, -19.5f));
                 InputSystem.QueueStateEvent(mouse, new MouseState { position = pairTarget }.WithButton(MouseButton.Right));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = pairTarget });
                 yield return null;
                 Assert.That(host.Frame.Tick, Is.EqualTo(tick + 2));
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Period));
@@ -172,6 +189,153 @@ namespace BattleScale.Demo.Tests
                 settings.backgroundBehavior = originalBackground;
             }
             yield return new ExitPlayMode();
+        }
+
+        [UnityTest]
+        public IEnumerator CameraMarqueeHudMinimapSettingsAndLodWorkWithoutChangingSimulation()
+        {
+            EditorSceneManager.OpenScene(FindBattlefieldScene());
+            yield return new EnterPlayMode();
+            var host = Object.FindAnyObjectByType<BattleHost>();
+            var camera = host.GetComponent<Camera>();
+            var originalTarget = host.CameraTarget;
+            float originalYaw = host.CameraYaw;
+            float originalPitch = host.CameraPitch;
+            float originalDistance = host.CameraDistance;
+            host.SetCameraState(new Vector3(300, 24, -300), -45, -5, 500);
+            Assert.That(host.CameraTarget.x, Is.EqualTo(100));
+            Assert.That(host.CameraTarget.z, Is.EqualTo(-100));
+            Assert.That(host.CameraPitch, Is.EqualTo(18));
+            Assert.That(host.CameraDistance, Is.EqualTo(180));
+            Assert.That(Mathf.DeltaAngle(camera.transform.eulerAngles.x, 18), Is.EqualTo(0).Within(0.01));
+            host.SetCameraState(originalTarget, originalYaw, originalPitch, originalDistance);
+
+            var frame = host.Frame;
+            long tick = frame.Tick;
+            int units = frame.Positions.Length;
+            Mesh detailed = host.MeshForDistance(UnitKind.Guardian, host.LodDistance - 1);
+            Mesh simplified = host.MeshForDistance(UnitKind.Guardian, host.LodDistance + 1);
+            Assert.That(detailed, Is.Not.Null);
+            Assert.That(simplified, Is.Not.Null.And.Not.SameAs(detailed));
+            Assert.That(BattleHost.ShouldUseLowDetail(host.LodDistance + 1, host.LodDistance), Is.True);
+            Assert.That(host.Frame.Tick, Is.EqualTo(tick));
+            Assert.That(host.Frame.Positions.Length, Is.EqualTo(units));
+
+            var settings = InputSystem.settings;
+            var originalBackground = settings.backgroundBehavior;
+            var originalRouting = settings.editorInputBehaviorInPlayMode;
+            settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var mouse = InputSystem.AddDevice<Mouse>();
+            try
+            {
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Space));
+                yield return null;
+                Assert.That(host.Paused, Is.True);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F2));
+                yield return null;
+                Assert.That(host.SettingsOpen, Is.True);
+                host.SetCameraTuning(72, 145);
+                Assert.That(host.CameraPanSpeed, Is.EqualTo(72));
+                Assert.That(host.LodDistance, Is.EqualTo(145));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F3));
+                yield return null;
+                Assert.That(host.ShowPerformanceHud, Is.True);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.M));
+                yield return null;
+                Assert.That(host.ShowMinimap, Is.False);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F2));
+                yield return null;
+                Assert.That(host.SettingsOpen, Is.False);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+
+                float yaw = host.CameraYaw;
+                Vector2 center = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = center }.WithButton(MouseButton.Right));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = center + new Vector2(28, 12) }.WithButton(MouseButton.Right));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = center + new Vector2(28, 12) });
+                yield return null;
+                Assert.That(Mathf.Abs(Mathf.DeltaAngle(yaw, host.CameraYaw)), Is.GreaterThan(1));
+
+                Vector3 beforePan = host.CameraTarget;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = center }.WithButton(MouseButton.Middle));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = center + new Vector2(20, 10) }.WithButton(MouseButton.Middle));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = center + new Vector2(20, 10) });
+                yield return null;
+                Assert.That(Vector3.Distance(beforePan, host.CameraTarget), Is.GreaterThan(0.01f));
+                float distanceBeforeZoom = host.CameraDistance;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = center, scroll = new Vector2(0, 1200) });
+                yield return null;
+                Assert.That(host.CameraDistance, Is.LessThan(distanceBeforeZoom));
+
+                var selectionCameraState = host.CameraTarget;
+                float selectionYaw = host.CameraYaw, selectionPitch = host.CameraPitch, selectionDistance = host.CameraDistance;
+                host.SetCameraState(Vector3.zero, 0, 28, 75);
+                frame = host.Frame;
+                Rect firstPair = SquadBounds(frame, camera, 0, 1);
+                Vector2 boxStart = new Vector2(firstPair.xMin - 3, firstPair.yMin - 3);
+                Vector2 boxEnd = new Vector2(firstPair.xMax + 3, firstPair.yMax + 3);
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = boxStart }.WithButton(MouseButton.Left));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = boxEnd }.WithButton(MouseButton.Left));
+                yield return null;
+                Assert.That(host.IsBoxSelecting, Is.True);
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = boxEnd });
+                yield return null;
+                Assert.That(host.SelectedSquads, Is.EqualTo(new[] { 0, 1 }));
+                Rect thirdSquad = SquadBounds(host.Frame, camera, 2);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = new Vector2(thirdSquad.xMin - 3, thirdSquad.yMin - 3) }.WithButton(MouseButton.Left));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = new Vector2(thirdSquad.xMax + 3, thirdSquad.yMax + 3) }.WithButton(MouseButton.Left));
+                yield return null;
+                InputSystem.QueueStateEvent(mouse, new MouseState { position = new Vector2(thirdSquad.xMax + 3, thirdSquad.yMax + 3) });
+                yield return null;
+                Assert.That(host.SelectedSquads, Is.EqualTo(new[] { 0, 1, 2 }));
+                Assert.That(host.Frame.Tick, Is.EqualTo(tick));
+                Assert.That(host.Frame.Positions.Length, Is.EqualTo(units));
+                host.SetCameraState(selectionCameraState, selectionYaw, selectionPitch, selectionDistance);
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(mouse);
+                InputSystem.RemoveDevice(keyboard);
+                settings.editorInputBehaviorInPlayMode = originalRouting;
+                settings.backgroundBehavior = originalBackground;
+            }
+            yield return new ExitPlayMode();
+        }
+
+        private static Rect SquadBounds(BattleFrame frame, Camera camera, params int[] squads)
+        {
+            Vector2 min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+            Vector2 max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+            for (int row = 0; row < frame.Positions.Length; row++)
+            {
+                if (System.Array.IndexOf(squads, frame.GetUnitSquad(row)) < 0)
+                    continue;
+                var position = frame.Positions[row];
+                Vector3 screen = camera.WorldToScreenPoint(new Vector3(position.x, 0, position.y));
+                min = Vector2.Min(min, screen);
+                max = Vector2.Max(max, screen);
+            }
+            return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
         }
 
         private static void AssertGateDemoApproachesAndCompletes(BattleHost host)

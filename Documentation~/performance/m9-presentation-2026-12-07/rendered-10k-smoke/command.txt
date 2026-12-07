@@ -1,0 +1,1 @@
+BattleScale.exe -benchRendered -benchUnits 10000 -benchWarmupSeconds 2 -benchSampleSeconds 10 -benchWidth 1280 -benchHeight 720 -benchVSync 0 -benchTargetFps 60 -benchOutput <fresh-output-directory>

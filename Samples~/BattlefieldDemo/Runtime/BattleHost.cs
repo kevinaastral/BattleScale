@@ -17,7 +17,7 @@ namespace BattleScale.UnityHost
         private const int SquadsPerTeam = 5;
         private const int Columns = 10;
         private const float PickRadius = 5f;
-        private const int HudHeight = 126;
+        private const int HudHeight = 148;
         private const int BatchSize = 128;
         private const int AttackTrailCapacity = 512;
         private const float CaptureInterval = 1f / 30f;
@@ -47,6 +47,12 @@ namespace BattleScale.UnityHost
             new Matrix4x4[BatchSize]
         };
         private readonly int[] guardianBatchCounts = new int[TeamCount];
+        private readonly Matrix4x4[][] lowDetailBatches =
+        {
+            new Matrix4x4[BatchSize],
+            new Matrix4x4[BatchSize]
+        };
+        private readonly int[] lowDetailBatchCounts = new int[TeamCount];
         private readonly AttackEvent[] attackTrails = new AttackEvent[AttackTrailCapacity];
         private readonly float[] attackExpiry = new float[AttackTrailCapacity];
         private readonly Matrix4x4[] sceneryMatrices = new Matrix4x4[48];
@@ -57,12 +63,18 @@ namespace BattleScale.UnityHost
             new Matrix4x4[BatchSize]
         };
         private readonly int[] attackBatchCounts = new int[TeamCount];
-        private readonly List<int> selectedSquads = new List<int>(2);
+        private readonly List<int> selectedSquads = new List<int>(TeamCount * SquadsPerTeam);
         private readonly Plane ground = new Plane(Vector3.up, Vector3.zero);
+        private readonly Vector2[] minimapCameraCorners = new Vector2[4];
+        private static readonly Vector2[] MinimapViewportCorners = { Vector2.zero, Vector2.right, Vector2.one, Vector2.up };
+        private Vector2[] squadScreenMin = new Vector2[TeamCount * SquadsPerTeam];
+        private Vector2[] squadScreenMax = new Vector2[TeamCount * SquadsPerTeam];
+        private bool[] squadScreenBoundsValid = new bool[TeamCount * SquadsPerTeam];
         private Camera viewCamera;
         private Mesh infantryMesh;
         private Mesh archerMesh;
         private Mesh guardianMesh;
+        private Mesh lowDetailMesh;
         private Mesh treeMesh;
         private Mesh ridgeMesh;
         private Material treeMaterial;
@@ -82,9 +94,42 @@ namespace BattleScale.UnityHost
         private float recordingSpeed = 1f;
         private bool skipRecordingStartTick;
         private int recordedFrames;
+        private Vector3 cameraTarget;
+        private float cameraYaw;
+        private float cameraPitch;
+        private float cameraDistance = 110f;
+        private float cameraPanSpeed = 48f;
+        private float lodDistance = 125f;
+        private Vector2 leftPressPosition;
+        private Vector2 rightPressPosition;
+        private Vector2 rightGestureStart;
+        private Vector2 selectionPointer;
+        private bool leftDragging;
+        private bool rightRotating;
+        private bool rightGestureConsumed;
+        private bool leftPressOverUi;
+        private bool rightPressOverUi;
+        private bool extendBoxSelection;
+        private bool settingsOpen;
+        private bool showPerformanceHud;
+        private bool showMinimap = true;
+        private int lastLowDetailUnits;
+        private float lastFrameMilliseconds;
 
         internal bool Paused { get; private set; }
         internal bool InspectingNeighbors { get; private set; }
+        internal bool SettingsOpen => settingsOpen;
+        internal bool ShowPerformanceHud => showPerformanceHud;
+        internal bool ShowMinimap => showMinimap;
+        internal bool IsBoxSelecting => leftDragging;
+        internal int LastLowDetailUnits => lastLowDetailUnits;
+        internal float CameraPanSpeed => cameraPanSpeed;
+        internal float LodDistance => lodDistance;
+        internal Vector3 CameraTarget => cameraTarget;
+        internal float CameraPitch => cameraPitch;
+        internal float CameraYaw => cameraYaw;
+        internal float CameraDistance => cameraDistance;
+        internal float LastFrameMilliseconds => lastFrameMilliseconds;
         internal IReadOnlyList<int> SelectedSquads => selectedSquads;
         internal IBattleSimulation Simulation => simulation;
         internal double LastRenderCpuMilliseconds { get; private set; }
@@ -93,9 +138,15 @@ namespace BattleScale.UnityHost
         private void OnEnable()
         {
             viewCamera = GetComponent<Camera>();
+            cameraTarget = viewCamera.transform.position + viewCamera.transform.forward * 105f;
+            cameraYaw = viewCamera.transform.eulerAngles.y;
+            cameraPitch = viewCamera.transform.eulerAngles.x;
+            cameraDistance = Vector3.Distance(viewCamera.transform.position, cameraTarget);
+            ApplyCameraPose();
             infantryMesh = CreateFighterMesh(false);
             archerMesh = CreateFighterMesh(true);
             guardianMesh = CreateGuardianMesh();
+            lowDetailMesh = CreateLowDetailMesh();
             treeMesh = CreateTreeMesh();
             ridgeMesh = CreateRidgeMesh();
             treeMaterial = new Material(groundMaterial) { name = "Field foliage" };
@@ -191,6 +242,7 @@ namespace BattleScale.UnityHost
             if (infantryMesh != null) Destroy(infantryMesh);
             if (archerMesh != null) Destroy(archerMesh);
             if (guardianMesh != null) Destroy(guardianMesh);
+            if (lowDetailMesh != null) Destroy(lowDetailMesh);
             if (treeMesh != null) Destroy(treeMesh);
             if (ridgeMesh != null) Destroy(ridgeMesh);
             if (treeMaterial != null) Destroy(treeMaterial);
@@ -215,6 +267,15 @@ namespace BattleScale.UnityHost
             }
 
             var keyboard = Keyboard.current;
+            var mouse = Mouse.current;
+            lastFrameMilliseconds = Time.unscaledDeltaTime * 1000f;
+            UpdateCameraControls(mouse, keyboard);
+            if (keyboard != null && keyboard.f2Key.wasPressedThisFrame)
+                settingsOpen = !settingsOpen;
+            if (keyboard != null && keyboard.f3Key.wasPressedThisFrame)
+                showPerformanceHud = !showPerformanceHud;
+            if (keyboard != null && keyboard.mKey.wasPressedThisFrame)
+                showMinimap = !showMinimap;
             if (keyboard != null && keyboard.nKey.wasPressedThisFrame)
                 InspectingNeighbors = !InspectingNeighbors;
             if (keyboard != null && keyboard.bKey.wasPressedThisFrame)
@@ -281,6 +342,7 @@ namespace BattleScale.UnityHost
             long renderStart = measureRenderCpuTime ? Stopwatch.GetTimestamp() : 0;
 
             var frame = Frame;
+            lastLowDetailUnits = 0;
             float alpha = Paused ? 1 : useRenderedInterpolation
                 ? renderedInterpolationAlpha
                 : elapsed / BattleSimulation.TickSeconds;
@@ -308,12 +370,20 @@ namespace BattleScale.UnityHost
                 float2 position = math.lerp(frame.PreviousPositions[row], frame.Positions[row], alpha);
                 UnitKind kind = frame.GetUnitKind(row);
                 Vector3 world = new Vector3(position.x, 0, position.y);
+                bool lowDetail = MeshForDistanceSquared(kind, (viewCamera.transform.position - world).sqrMagnitude) == lowDetailMesh;
                 float2 velocity = frame.Positions[row] - frame.PreviousPositions[row];
                 Quaternion facing = math.lengthsq(velocity) > 0.0001f
                     ? Quaternion.LookRotation(new Vector3(velocity.x, 0, velocity.y))
                     : (squad.Team == 0 ? Quaternion.Euler(0, 90, 0) : Quaternion.Euler(0, -90, 0));
                 Matrix4x4 matrix = Matrix4x4.TRS(world, facing, Vector3.one);
-                if (kind == UnitKind.Guardian)
+                if (lowDetail)
+                {
+                    lastLowDetailUnits++;
+                    int index = lowDetailBatchCounts[squad.Team]++;
+                    lowDetailBatches[squad.Team][index] = matrix;
+                    if (lowDetailBatchCounts[squad.Team] == BatchSize) DrawLowDetailBatch(squad.Team);
+                }
+                else if (kind == UnitKind.Guardian)
                 {
                     int index = guardianBatchCounts[squad.Team]++;
                     guardianBatches[squad.Team][index] = matrix;
@@ -338,6 +408,7 @@ namespace BattleScale.UnityHost
                 DrawBatch(team, UnitKind.Infantry);
                 DrawBatch(team, UnitKind.Archer);
                 DrawBatch(team, UnitKind.Guardian);
+                DrawLowDetailBatch(team);
             }
             if (InspectingNeighbors && neighborhoodMaterial != null)
                 neighborhood.Draw(frame, unitMesh, neighborhoodMaterial);
@@ -375,6 +446,79 @@ namespace BattleScale.UnityHost
             if (kind == UnitKind.Archer) archerBatchCounts[team] = 0;
             else if (kind == UnitKind.Guardian) guardianBatchCounts[team] = 0;
             else batchCounts[team] = 0;
+        }
+
+        private void DrawLowDetailBatch(int team)
+        {
+            int count = lowDetailBatchCounts[team];
+            if (count == 0)
+                return;
+            Graphics.RenderMeshInstanced(new RenderParams(teamMaterials[team]), lowDetailMesh, 0,
+                lowDetailBatches[team], count);
+            lowDetailBatchCounts[team] = 0;
+        }
+
+        internal Mesh MeshForDistance(UnitKind kind, float cameraDistance)
+        {
+            return MeshForDistanceSquared(kind, cameraDistance * cameraDistance);
+        }
+
+        internal Mesh MeshForDistanceSquared(UnitKind kind, float cameraDistanceSquared)
+        {
+            return ShouldUseLowDetailSquared(cameraDistanceSquared, lodDistance * lodDistance) ? lowDetailMesh : kind switch
+            {
+                UnitKind.Archer => archerMesh,
+                UnitKind.Guardian => guardianMesh,
+                _ => infantryMesh
+            };
+        }
+
+        internal static bool ShouldUseLowDetail(float cameraDistance, float threshold) =>
+            ShouldUseLowDetailSquared(cameraDistance * cameraDistance, threshold * threshold);
+
+        internal static bool ShouldUseLowDetailSquared(float cameraDistanceSquared, float thresholdSquared) =>
+            cameraDistanceSquared >= thresholdSquared;
+
+        internal void SetCameraState(Vector3 target, float yaw, float pitch, float distance)
+        {
+            cameraTarget = ClampCameraTarget(target);
+            cameraYaw = yaw;
+            cameraPitch = Mathf.Clamp(pitch, 18f, 70f);
+            cameraDistance = Mathf.Clamp(distance, 32f, 180f);
+            ApplyCameraPose();
+        }
+
+        internal void SetCameraTuning(float panSpeed, float detailDistance)
+        {
+            cameraPanSpeed = Mathf.Clamp(panSpeed, 10f, 100f);
+            lodDistance = Mathf.Clamp(detailDistance, 60f, 180f);
+        }
+
+        internal static Vector3 ClampCameraTarget(Vector3 target) =>
+            new Vector3(Mathf.Clamp(target.x, -100f, 100f), 0, Mathf.Clamp(target.z, -100f, 100f));
+
+        private void ApplyCameraPose()
+        {
+            cameraTarget = ClampCameraTarget(cameraTarget);
+            cameraPitch = Mathf.Clamp(cameraPitch, 18f, 70f);
+            cameraDistance = Mathf.Clamp(cameraDistance, 32f, 180f);
+            var rotation = Quaternion.Euler(cameraPitch, cameraYaw, 0);
+            viewCamera.transform.rotation = rotation;
+            viewCamera.transform.position = cameraTarget - rotation * Vector3.forward * cameraDistance;
+        }
+
+        private static Mesh CreateLowDetailMesh()
+        {
+            var vertices = new List<Vector3>(24);
+            var triangles = new List<int>(36);
+            AddBox(vertices, triangles, new Vector3(0, 0.38f, 0), new Vector3(0.48f, 0.72f, 0.4f));
+            AddOctahedron(vertices, triangles, new Vector3(0, 0.87f, 0), new Vector3(0.24f, 0.25f, 0.24f));
+            var mesh = new Mesh { name = "Low-detail instanced soldier" };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private static Mesh CreateFighterMesh(bool archer)
@@ -549,39 +693,165 @@ namespace BattleScale.UnityHost
             return mesh;
         }
 
+        private void UpdateCameraControls(Mouse mouse, Keyboard keyboard)
+        {
+            if (mouse == null)
+                return;
+
+            Vector2 pointer = mouse.position.ReadValue();
+            if (mouse.middleButton.wasPressedThisFrame && !IsPointerOverUi(pointer))
+                rightPressPosition = pointer;
+            if (mouse.middleButton.isPressed && !IsPointerOverUi(pointer))
+            {
+                Vector2 delta = pointer - rightPressPosition;
+                Vector3 right = viewCamera.transform.right;
+                right.y = 0;
+                right.Normalize();
+                Vector3 forward = viewCamera.transform.forward;
+                forward.y = 0;
+                forward.Normalize();
+                float panPerPixel = cameraDistance / Mathf.Max(1, Screen.height) *
+                    2f * Mathf.Tan(viewCamera.fieldOfView * 0.5f * Mathf.Deg2Rad) * (cameraPanSpeed / 48f);
+                cameraTarget = ClampCameraTarget(cameraTarget - right * delta.x * panPerPixel + forward * delta.y * panPerPixel);
+                ApplyCameraPose();
+                rightPressPosition = pointer;
+            }
+
+            if (mouse.rightButton.wasPressedThisFrame && !IsPointerOverUi(pointer))
+            {
+                rightPressPosition = pointer;
+                rightGestureStart = pointer;
+                rightRotating = false;
+                rightGestureConsumed = false;
+                rightPressOverUi = false;
+            }
+            else if (mouse.rightButton.wasPressedThisFrame)
+                rightPressOverUi = true;
+            if (mouse.rightButton.isPressed && !IsPointerOverUi(pointer))
+            {
+                Vector2 delta = pointer - rightPressPosition;
+                if ((pointer - rightGestureStart).sqrMagnitude > 16 || rightRotating)
+                {
+                    rightRotating = true;
+                    rightGestureConsumed = true;
+                    cameraYaw += delta.x * 0.28f;
+                    cameraPitch = Mathf.Clamp(cameraPitch - delta.y * 0.22f, 18f, 70f);
+                    ApplyCameraPose();
+                }
+                rightPressPosition = pointer;
+            }
+            if (mouse.rightButton.wasReleasedThisFrame && rightRotating)
+            {
+                rightGestureConsumed = true;
+                rightRotating = false;
+            }
+
+            float wheel = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(wheel) > 0.01f && !IsPointerOverUi(pointer))
+            {
+                cameraDistance = Mathf.Clamp(cameraDistance * Mathf.Exp(-wheel * 0.0012f), 32f, 180f);
+                ApplyCameraPose();
+            }
+
+            if (keyboard != null && !IsAnyTextFieldFocused())
+            {
+                Vector3 pan = Vector3.zero;
+                pan += viewCamera.transform.right * ((keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0));
+                pan += viewCamera.transform.forward * ((keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0));
+                pan.y = 0;
+                if (pan.sqrMagnitude > 0)
+                {
+                    cameraTarget = ClampCameraTarget(cameraTarget + pan.normalized * cameraPanSpeed * Time.unscaledDeltaTime);
+                    ApplyCameraPose();
+                }
+            }
+        }
+
+        private static bool IsAnyTextFieldFocused() => !string.IsNullOrEmpty(GUI.GetNameOfFocusedControl());
+
+        private bool IsPointerOverUi(Vector2 pointer)
+        {
+            float y = Screen.height - pointer.y;
+            if (y <= HudHeight)
+                return true;
+            if (showMinimap && MinimapRect.Contains(new Vector2(pointer.x, y)))
+                return true;
+            return settingsOpen && SettingsRect.Contains(new Vector2(pointer.x, y));
+        }
+
+        private static Rect MinimapRect => new Rect(Screen.width - 210, Screen.height - 152, 194, 132);
+        private static Rect SettingsRect => new Rect(Screen.width - 250, 34, 236, 122);
+
         private void ReadPointer(bool extendSelection)
         {
             var mouse = Mouse.current;
             if (mouse == null)
                 return;
 
-            bool select = mouse.leftButton.wasPressedThisFrame;
-            bool move = mouse.rightButton.wasPressedThisFrame;
-            if (!select && !move)
-                return;
-
             Vector2 pointer = mouse.position.ReadValue();
-            if (pointer.y >= viewCamera.pixelHeight - HudHeight)
-                return;
+            if (mouse.leftButton.wasPressedThisFrame)
+            {
+                leftPressPosition = pointer;
+                selectionPointer = pointer;
+                leftPressOverUi = IsPointerOverUi(pointer);
+                extendBoxSelection = extendSelection;
+                leftDragging = false;
+            }
+            if (mouse.leftButton.isPressed && !leftPressOverUi)
+            {
+                if ((pointer - leftPressPosition).sqrMagnitude > 36)
+                    leftDragging = true;
+                selectionPointer = pointer;
+            }
+            if (mouse.leftButton.wasReleasedThisFrame)
+            {
+                if (!leftPressOverUi && leftDragging)
+                    SelectSquadsInScreenRect(ScreenRect(leftPressPosition, pointer), extendBoxSelection);
+                else if (!leftPressOverUi && TryGroundPoint(pointer, out float2 point))
+                {
+                    if (InspectingNeighbors)
+                        simulation.InspectUnit(point, 1.1f);
+                    else
+                        SelectSquad(point, extendBoxSelection);
+                }
+                leftDragging = false;
+                leftPressOverUi = false;
+            }
 
+            if (mouse.rightButton.wasReleasedThisFrame)
+            {
+                if (!rightPressOverUi && !rightGestureConsumed && !IsPointerOverUi(pointer) && selectedSquads.Count > 0 && TryGroundPoint(pointer, out float2 point))
+                    QueueSelectedMove(point);
+                rightGestureConsumed = false;
+                rightPressOverUi = false;
+            }
+        }
+
+        private static Rect ScreenRect(Vector2 a, Vector2 b) =>
+            Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+
+        private bool TryGroundPoint(Vector2 pointer, out float2 point)
+        {
+            point = default;
             Ray ray = viewCamera.ScreenPointToRay(pointer);
             if (!ground.Raycast(ray, out float distance))
-                return;
-
+                return false;
             Vector3 hit = ray.GetPoint(distance);
-            float2 point = new float2(hit.x, hit.z);
-            if (select)
+            point = new float2(hit.x, hit.z);
+            return true;
+        }
+
+        private void QueueSelectedMove(float2 point)
+        {
+            var frame = Frame;
+            if (selectedSquads.Count == 1)
             {
-                if (InspectingNeighbors)
-                    simulation.InspectUnit(point, 1.1f);
-                else
-                    SelectSquad(point, extendSelection);
-            }
-            if (move && selectedSquads.Count == 1)
                 simulation.TryQueueMove(selectedSquads[0], point);
-            else if (move && selectedSquads.Count == 2)
+                return;
+            }
+
+            if (selectedSquads.Count == 2)
             {
-                var frame = Frame;
                 int first = selectedSquads[0];
                 int second = selectedSquads[1];
                 var separation = new float2(0, (Columns + 1) * 0.5f);
@@ -589,6 +859,17 @@ namespace BattleScale.UnityHost
                     separation = -separation;
                 simulation.TryQueueMove(first, point - separation);
                 simulation.TryQueueMove(second, point + separation);
+                return;
+            }
+
+            float2 center = float2.zero;
+            for (int i = 0; i < selectedSquads.Count; i++)
+                center += frame.GetSquad(selectedSquads[i]).Center;
+            center /= selectedSquads.Count;
+            for (int i = 0; i < selectedSquads.Count; i++)
+            {
+                int squad = selectedSquads[i];
+                simulation.TryQueueMove(squad, point + frame.GetSquad(squad).Center - center);
             }
         }
 
@@ -597,8 +878,60 @@ namespace BattleScale.UnityHost
             int squad = PickSquad(point);
             if (!extendSelection)
                 selectedSquads.Clear();
-            if (squad >= 0 && !selectedSquads.Remove(squad) && selectedSquads.Count < 2)
-                selectedSquads.Add(squad);
+            if (squad >= 0)
+            {
+                if (extendSelection && selectedSquads.Remove(squad))
+                    return;
+                if (!selectedSquads.Contains(squad))
+                    selectedSquads.Add(squad);
+            }
+        }
+
+        private void SelectSquadsInScreenRect(Rect screenRect, bool extendSelection)
+        {
+            if (!extendSelection)
+                selectedSquads.Clear();
+            var frame = Frame;
+            if (squadScreenMin.Length < frame.SquadCount)
+            {
+                System.Array.Resize(ref squadScreenMin, frame.SquadCount);
+                System.Array.Resize(ref squadScreenMax, frame.SquadCount);
+                System.Array.Resize(ref squadScreenBoundsValid, frame.SquadCount);
+            }
+            System.Array.Clear(squadScreenBoundsValid, 0, frame.SquadCount);
+            for (int row = 0; row < frame.Positions.Length; row++)
+            {
+                int squad = frame.GetUnitSquad(row);
+                float2 world = frame.Positions[row];
+                Vector3 screen = viewCamera.WorldToScreenPoint(new Vector3(world.x, 0, world.y));
+                if (screen.z <= 0)
+                    continue;
+                var point = new Vector2(screen.x, screen.y);
+                if (!squadScreenBoundsValid[squad])
+                {
+                    squadScreenMin[squad] = point;
+                    squadScreenMax[squad] = point;
+                    squadScreenBoundsValid[squad] = true;
+                }
+                else
+                {
+                    squadScreenMin[squad] = Vector2.Min(squadScreenMin[squad], point);
+                    squadScreenMax[squad] = Vector2.Max(squadScreenMax[squad], point);
+                }
+            }
+            for (int index = 0; index < frame.SquadCount; index++)
+            {
+                if (!squadScreenBoundsValid[index])
+                    continue;
+                Rect memberBounds = Rect.MinMaxRect(squadScreenMin[index].x, squadScreenMin[index].y,
+                    squadScreenMax[index].x, squadScreenMax[index].y);
+                if (!screenRect.Overlaps(memberBounds, true))
+                    continue;
+                if (extendSelection && !selectedSquads.Remove(index))
+                    selectedSquads.Add(index);
+                else if (!extendSelection)
+                    selectedSquads.Add(index);
+            }
         }
 
         private int PickSquad(float2 point)
@@ -752,6 +1085,12 @@ namespace BattleScale.UnityHost
                 StartBattleDemo();
                 return;
             }
+            if (GUI.Button(new Rect(628, 31, 92, 22), settingsOpen ? "Settings [F2] ✓" : "Settings [F2]"))
+                settingsOpen = !settingsOpen;
+            if (GUI.Button(new Rect(725, 31, 78, 22), showPerformanceHud ? "HUD [F3] ✓" : "HUD [F3]"))
+                showPerformanceHud = !showPerformanceHud;
+            if (GUI.Button(new Rect(808, 31, 88, 22), showMinimap ? "Map [M] ✓" : "Map [M]"))
+                showMinimap = !showMinimap;
             if (InspectingNeighbors)
             {
                 string stats = frame.InspectedUnitRow < 0
@@ -769,6 +1108,124 @@ namespace BattleScale.UnityHost
                 if (!squad.Center.Equals(squad.Destination))
                     DrawMarker(squad.Destination, "+");
             }
+            if (leftDragging)
+                DrawSelectionRectangle(ScreenRect(leftPressPosition, selectionPointer));
+            if (showPerformanceHud)
+                DrawPerformanceHud(frame);
+            if (showMinimap)
+                DrawMinimap(frame);
+            if (settingsOpen)
+                DrawSettingsPanel();
+        }
+
+        private void DrawSettingsPanel()
+        {
+            GUI.Box(SettingsRect, "Settings");
+            GUI.Label(new Rect(SettingsRect.x + 12, SettingsRect.y + 28, 110, 20), $"Pan speed {cameraPanSpeed:F0}");
+            cameraPanSpeed = GUI.HorizontalSlider(new Rect(SettingsRect.x + 122, SettingsRect.y + 33, 100, 18), cameraPanSpeed, 10, 100);
+            GUI.Label(new Rect(SettingsRect.x + 12, SettingsRect.y + 52, 110, 20), $"LOD distance {lodDistance:F0} m");
+            lodDistance = GUI.HorizontalSlider(new Rect(SettingsRect.x + 122, SettingsRect.y + 57, 100, 18), lodDistance, 60, 180);
+            if (GUI.Button(new Rect(SettingsRect.x + 12, SettingsRect.y + 82, 100, 24), showMinimap ? "Hide minimap" : "Show minimap"))
+                showMinimap = !showMinimap;
+            GUI.Label(new Rect(SettingsRect.x + 122, SettingsRect.y + 84, 100, 20), "F2 close");
+        }
+
+        private void DrawPerformanceHud(BattleFrame frame)
+        {
+            var rect = new Rect(12, Screen.height - 84, 304, 70);
+            GUI.Box(rect, GUIContent.none);
+            float fps = lastFrameMilliseconds > 0 ? 1000f / lastFrameMilliseconds : 0;
+            int searches = (simulation as BattleSimulation)?.TargetSearchesLastStep ?? 0;
+            GUI.Label(new Rect(rect.x + 8, rect.y + 4, 290, 20),
+                $"Frame interval {lastFrameMilliseconds:F1} ms  ·  {fps:F0} FPS  ·  Tick CPU {frame.StepMilliseconds:F2} ms");
+            GUI.Label(new Rect(rect.x + 8, rect.y + 24, 290, 20),
+                $"Candidates {frame.CandidatesExamined:N0}  ·  target searches {searches:N0}  ·  active {frame.Positions.Length:N0}");
+            GUI.Label(new Rect(rect.x + 8, rect.y + 44, 290, 20), "Frame interval includes presentation waits; GPU time unavailable.");
+        }
+
+        private void DrawMinimap(BattleFrame frame)
+        {
+            Rect outer = MinimapRect;
+            GUI.Box(outer, "Battle map");
+            Rect mapRect = new Rect(outer.x + 8, outer.y + 24, outer.width - 16, outer.height - 32);
+            GUI.color = new Color(0.13f, 0.18f, 0.15f, 0.94f);
+            GUI.DrawTexture(mapRect, Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            foreach (var wall in map.Walls)
+                DrawMapRect(mapRect, wall.Min, wall.Max, new Color(0.58f, 0.53f, 0.4f));
+            for (int squadIndex = 0; squadIndex < frame.SquadCount; squadIndex++)
+            {
+                var squad = frame.GetSquad(squadIndex);
+                Vector2 point = WorldToMap(mapRect, squad.Center);
+                GUI.color = squad.Team == 0 ? new Color(0.95f, 0.28f, 0.2f) : new Color(0.22f, 0.56f, 0.98f);
+                GUI.DrawTexture(new Rect(point.x - 3, point.y - 3, 6, 6), Texture2D.whiteTexture);
+                if (selectedSquads.Contains(squadIndex))
+                {
+                    GUI.color = Color.white;
+                    GUI.Box(new Rect(point.x - 5, point.y - 5, 10, 10), GUIContent.none);
+                }
+            }
+            GUI.color = Color.white;
+            DrawMinimapCamera(mapRect);
+        }
+
+        private Vector2 WorldToMap(Rect rect, float2 world)
+        {
+            float x = Mathf.InverseLerp(map.Min.x, map.Max.x, world.x);
+            float y = Mathf.InverseLerp(map.Min.y, map.Max.y, world.y);
+            return new Vector2(rect.x + x * rect.width, rect.yMax - y * rect.height);
+        }
+
+        private void DrawMapRect(Rect rect, float2 min, float2 max, Color color)
+        {
+            Vector2 a = WorldToMap(rect, min);
+            Vector2 b = WorldToMap(rect, max);
+            GUI.color = color;
+            GUI.DrawTexture(Rect.MinMaxRect(a.x, b.y, b.x, a.y), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+        }
+
+        private void DrawMinimapCamera(Rect rect)
+        {
+            for (int i = 0; i < minimapCameraCorners.Length; i++)
+            {
+                Vector2 viewport = MinimapViewportCorners[i];
+                Ray ray = viewCamera.ViewportPointToRay(viewport);
+                if (ground.Raycast(ray, out float distance))
+                {
+                    Vector3 hit = ray.GetPoint(distance);
+                    minimapCameraCorners[i] = WorldToMap(rect, new float2(hit.x, hit.z));
+                }
+                else
+                {
+                    minimapCameraCorners[i] = WorldToMap(rect, new float2(map.Min.x + (map.Max.x - map.Min.x) * viewport.x,
+                        map.Min.y + (map.Max.y - map.Min.y) * viewport.y));
+                }
+            }
+            GUI.color = Color.white;
+            for (int i = 0; i < minimapCameraCorners.Length; i++)
+                DrawGuiLine(minimapCameraCorners[i], minimapCameraCorners[(i + 1) % minimapCameraCorners.Length], Color.white, 1);
+        }
+
+        private static void DrawGuiLine(Vector2 start, Vector2 end, Color color, float width)
+        {
+            Matrix4x4 matrix = GUI.matrix;
+            Color oldColor = GUI.color;
+            Vector2 delta = end - start;
+            GUI.color = color;
+            GUIUtility.RotateAroundPivot(Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg, start);
+            GUI.DrawTexture(new Rect(start.x, start.y, delta.magnitude, width), Texture2D.whiteTexture);
+            GUI.matrix = matrix;
+            GUI.color = oldColor;
+        }
+
+        private static void DrawSelectionRectangle(Rect screenRect)
+        {
+            Rect guiRect = new Rect(screenRect.xMin, Screen.height - screenRect.yMax, screenRect.width, screenRect.height);
+            Color old = GUI.color;
+            GUI.color = new Color(0.4f, 0.85f, 1f, 0.2f);
+            GUI.Box(guiRect, GUIContent.none);
+            GUI.color = old;
         }
 
         private static string OrderStatus(BattleFrame frame, int index)

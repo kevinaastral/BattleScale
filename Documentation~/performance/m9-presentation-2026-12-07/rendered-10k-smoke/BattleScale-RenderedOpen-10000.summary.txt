@@ -1,0 +1,20 @@
+﻿Scenario: Open Battlefield
+Mode: simulation plus rendering
+Units: 10000
+Warmup seconds: 2.0000
+Sample seconds: 10.0000
+Sampled frames: 554
+Sampled Ticks: 200
+Accepted initial move orders: 2
+Measured travel meters team 0/1: 119.9999 / 119.9999
+Frame P50/P95/P99 ms: 16.6978 / 20.9758 / 24.1786
+LateUpdate CPU P50/P95/P99 ms: 1.8280 / 2.0736 / 2.6556
+Simulation Tick P50/P95/P99 ms: 17.7659 / 20.3134 / 22.4198
+Grid P50/P95/P99 ms: 1.1533 / 1.2581 / 1.4572
+Query candidates P50/P95/P99: 963561 / 1028208 / 1032074
+Managed bytes/Tick P50/P95/P99: 0 / 0 / 0
+Alive unit ranges: team 0 5000 / 5000; team 1 5000 / 5000
+Focused sampled frames: 554 / 554
+Window: 3440x1440; requested 1280x720
+VSync count: 0; targetFrameRate: 60
+LateUpdate CPU time covers host-side drawing work, including unit transform preparation and render-command submission; it is not GPU execution time.

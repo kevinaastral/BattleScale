@@ -1,0 +1,23 @@
+﻿Scenario: Control
+Units configured: 50000
+Units active in scenario: 50000
+Motion backend: Unity Jobs C#
+Warmup ticks: 100
+Measured ticks: 300
+Accepted opening orders: 2
+Tick P50/P95/P99 ms: 12.8881 / 95.5745 / 119.0689
+Grid P50/P95/P99 ms: 5.7038 / 7.8713 / 14.0065
+Query candidates P50/P95/P99: 0 / 4941419 / 5002606
+Full target searches per Tick P50/P95/P99: 0 / 0 / 0
+Managed bytes per Tick P50/P95/P99: 0 / 0 / 0
+Alive team 0 min/max: 25000 / 25000
+Alive team 1 min/max: 25000 / 25000
+Total attacks team 0/1: 0 / 0
+Infantry attacks team 0/1: 0 / 0
+Archer attacks team 0/1: 0 / 0
+Ongoing samples: 0
+Terminal samples: 0
+NotStarted samples: 300
+Samples with SingleFile squads: 0; peak active SingleFile units team 0/1: 0 / 0
+Samples with Reforming squads: 0
+Gate crossings: not applicable

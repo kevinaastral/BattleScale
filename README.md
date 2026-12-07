@@ -75,7 +75,7 @@ Open `Assets/Samples/BattleScale/<package-version>/Battlefield Demo/Scenes/Battl
 - Infantry, archer, and Guardian combat with range, cooldowns, direct armor mitigation, same-tick damage, casualty removal, and a battle outcome.
 - A visible Tick order, a narrow public substitution boundary, Edit Mode regression coverage, and archived benchmark data.
 
-BattleScale has progressed beyond its first M0–M3 package delivery through M9 combat, performance, and presentation work. The [roadmap](Documentation~/project-roadmap.md) separates completed evidence from remaining work: repeated 20k/50k capacity estimates, the deferred GameObject-versus-instancing comparison, a passing remote CI run after Unity license secrets are configured, repository license selection, and the proposed 90-second video/release acceptance. The CI workflow is implemented and ready for that first remote run. The 10,000-unit fixed-control result remains a movement-only measurement with rendering and combat disabled; its archived Tick P95 is 55.17 ms, above the 50 ms budget for 20 Hz. Other workload results use their own configurations and are not interchangeable with that control.
+BattleScale has progressed beyond its first M0–M3 package delivery through M9 combat, performance, and presentation work. The [roadmap](Documentation~/project-roadmap.md) separates completed evidence from remaining work: the deferred GameObject-versus-instancing comparison, a passing remote CI run after Unity license secrets are configured, repository license selection, and the proposed 90-second video/release acceptance. The CI workflow is implemented and ready for that first remote run. The 10,000-unit fixed-control result remains a movement-only measurement with rendering and combat disabled; its archived Tick P95 is 55.17 ms, above the 50 ms budget for 20 Hz. Other workload results use their own configurations and are not interchangeable with that control.
 
 ## Tests and measurements
 
@@ -87,7 +87,7 @@ The core package tests live in `Tests/Runtime`. To expose them from a Git depend
 
 Run `BattleScale.Tests` in Unity Test Runner under Edit Mode. The package tests verify storage lifecycle, movement orders, formation recovery, passage traffic, avoidance, query results, and combat. The optional sample has a separate `BattleScale.Demo.Tests` scene-integration assembly.
 
-Raw samples, machine details, and the archived test result are in [the performance report](Documentation~/performance/README.md). Measurements distinguish simulated Tick time from rendered frame time; no 10,000-unit 60 FPS claim is made. The [CI and release guide](Documentation~/ci-release.md) explains the consuming-project GitHub Actions workflow, local reproduction, artifact downloads, and remaining release decisions.
+Raw samples, machine details, and the archived test result are in [the performance report](Documentation~/performance/README.md). The [20k/50k repeated stress archive](Documentation~/performance/stress-repeated-2026-12-07/README.md) contains three headless Jobs C# runs for each of five scenarios at both scales. It measures Tick CPU only and makes no FPS claim; Chokepoint routes only 100 units per team, and dense combat misses the 50 ms Tick budget by a wide margin. Measurements distinguish simulated Tick time from rendered frame time; no 10,000-unit 60 FPS claim is made. The [CI and release guide](Documentation~/ci-release.md) explains the consuming-project GitHub Actions workflow, local reproduction, artifact downloads, and remaining release decisions.
 
 ## Package layout
 

@@ -1,0 +1,2 @@
+$env:BATTLESCALE_SOURCE_REVISION = 'dfc6555a8ba34e0f5a9fbb6363c2048038baea7f78a4a298e5d5780b76067d1f'
+BattleScale.exe -batchmode -nographics -benchUnits 50000 -benchScenario ranged-warfare -benchWarmup 0 -benchTicks 30 -benchMotionBackend jobs -benchOutput <fresh-output-directory>

@@ -72,7 +72,7 @@ Open `Assets/Samples/BattleScale/<package-version>/Battlefield Demo/Scenes/Battl
 - A purpose-built ECS-style store with contiguous `NativeArray<T>` columns, generation-checked local handles, and swap-back removal.
 - RTS-style squad movement: keep formation in open space, weave around moving interference, queue at narrow passages, and reform at the destination.
 - ORCA velocity selection, spatial-grid neighborhoods, swept collision checks, and recovery for blocked agents.
-- Infantry and archer combat with range, cooldowns, same-tick damage, casualty removal, and a battle outcome.
+- Infantry, archer, and Guardian combat with range, cooldowns, direct armor mitigation, same-tick damage, casualty removal, and a battle outcome.
 - A visible Tick order, a narrow public substitution boundary, Edit Mode regression coverage, and archived benchmark data.
 
 The original portfolio proposal is broader than this first M0–M3 package release. The [roadmap](Documentation~/project-roadmap.md) lists work still open, including 20k/50k workloads, rendered-frame measurements, Jobs/Burst comparisons, additional spatial-index experiments, richer presentation, CI, and release licensing. The current 10,000-unit measurement is movement-only, with rendering and combat disabled; its Tick P95 is 55.17 ms on the recorded machine, above the 50 ms budget for 20 Hz.

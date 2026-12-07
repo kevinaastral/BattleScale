@@ -158,11 +158,12 @@ namespace BattleScale.Simulation
                 int team = squads[formations[row].Squad].Team;
                 int targetTeam = squads[formations[targetRow].Squad].Team;
                 UnitStats stats = UnitStats.For(kinds[row]);
+                UnitStats targetStats = UnitStats.For(kinds[targetRow]);
                 if (team == targetTeam || math.distancesq(positions[row], positions[targetRow]) > stats.Range * stats.Range)
                     continue;
 
                 attacks[attackCount++] = new AttackEvent(positions[row], positions[targetRow], stats.Damage, team, kinds[row]);
-                damage[targetRow] += stats.Damage;
+                damage[targetRow] += DamageAfterArmor(stats.Damage, targetStats.Armor);
                 state.CooldownTicks = stats.CooldownTicks;
                 states[row] = state;
             }
@@ -198,6 +199,8 @@ namespace BattleScale.Simulation
             else if (livingUnits[1] == 0)
                 Outcome = BattleOutcome.Team0Wins;
         }
+
+        internal static float DamageAfterArmor(float damage, float armor) => math.max(0, damage - armor);
 
         private static bool TryKeepTarget(UnitStore units, Unity.Collections.NativeArray<float2>.ReadOnly positions,
             Unity.Collections.NativeArray<FormationSlot>.ReadOnly formations, SquadFrame[] squads,

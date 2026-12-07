@@ -40,14 +40,16 @@ namespace BattleScale.Simulation
     internal readonly struct UnitStats
     {
         public readonly float Health;
+        public readonly float Armor;
         public readonly float Damage;
         public readonly float Range;
         public readonly int CooldownTicks;
         public readonly float SightRange;
 
-        private UnitStats(float health, float damage, float range, int cooldownTicks, float sightRange)
+        private UnitStats(float health, float armor, float damage, float range, int cooldownTicks, float sightRange)
         {
             Health = health;
+            Armor = armor;
             Damage = damage;
             Range = range;
             CooldownTicks = cooldownTicks;
@@ -56,8 +58,9 @@ namespace BattleScale.Simulation
 
         public static UnitStats For(UnitKind kind) => kind switch
         {
-            UnitKind.Infantry => new UnitStats(100, 20, 1.4f, 16, 32),
-            UnitKind.Archer => new UnitStats(60, 15, 8, 24, 32),
+            UnitKind.Infantry => new UnitStats(100, 0, 20, 1.4f, 16, 32),
+            UnitKind.Archer => new UnitStats(60, 0, 15, 8, 24, 32),
+            UnitKind.Guardian => new UnitStats(180, 6, 24, 1.4f, 20, 32),
             _ => throw new System.ArgumentOutOfRangeException(nameof(kind))
         };
     }

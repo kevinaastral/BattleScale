@@ -70,6 +70,65 @@ namespace BattleScale.Tests
         }
 
         [Test]
+        public void GuardianArmorLetsItSurviveMoreSameTargetDamageThanInfantry()
+        {
+            float infantryHealth = HealthAfterVolleys(UnitKind.Infantry, 2);
+            float guardianHealth = HealthAfterVolleys(UnitKind.Guardian, 2);
+
+            Assert.That(infantryHealth, Is.EqualTo(0));
+            Assert.That(guardianHealth, Is.EqualTo(108));
+        }
+
+        [Test]
+        public void GuardianDealsConfiguredDamageAndArmorCannotReduceDamageBelowZero()
+        {
+            using var battle = new BattleSimulation(new[]
+            {
+                new SquadSpawn(0, new float2(-0.75f, 0), 1, 1, 1, UnitKind.Guardian),
+                new SquadSpawn(1, new float2(0.75f, 0), 1, 1, 1)
+            });
+            Assert.That(battle.StartBattle(), Is.True);
+
+            BattleFrame frame = default;
+            for (int tick = 0; tick < 4 && frame.Attacks.Length == 0; tick++)
+            {
+                battle.Step();
+                frame = battle.ReadFrame();
+            }
+
+            Assert.That(frame.Attacks.Length, Is.GreaterThan(0));
+            bool guardianHit = false;
+            for (int i = 0; i < frame.Attacks.Length; i++)
+                guardianHit |= frame.Attacks[i].Kind == UnitKind.Guardian && frame.Attacks[i].Damage == 24;
+            Assert.That(guardianHit, Is.True);
+            Assert.That(frame.GetUnitHealth(1), Is.EqualTo(76));
+            Assert.That(CombatSystem.DamageAfterArmor(2, 6), Is.Zero);
+            Assert.That(CombatSystem.DamageAfterArmor(20, 6), Is.EqualTo(14));
+        }
+
+        [Test]
+        public void GuardianDeathEndsBattleAndFullGuardianTraceIsDeterministic()
+        {
+            using var battle = new BattleSimulation(new[]
+            {
+                new SquadSpawn(0, new float2(-5, 0), 20, 5, 1, UnitKind.Archer),
+                new SquadSpawn(1, new float2(5, 0), 1, 1, 1, UnitKind.Guardian)
+            });
+            Assert.That(battle.StartBattle(), Is.True);
+
+            var frame = battle.ReadFrame();
+            for (int tick = 0; tick < 1200 && frame.Outcome == BattleOutcome.Ongoing; tick++)
+            {
+                battle.Step();
+                frame = battle.ReadFrame();
+            }
+
+            Assert.That(frame.Outcome, Is.EqualTo(BattleOutcome.Team0Wins));
+            Assert.That(frame.GetLivingCount(1), Is.Zero);
+            Assert.That(RunGuardianTrace(), Is.EqualTo(RunGuardianTrace()));
+        }
+
+        [Test]
         public void MutualLethalHitsResolveTogetherAsADraw()
         {
             using var battle = new BattleSimulation(new[]
@@ -272,6 +331,49 @@ namespace BattleScale.Tests
             return searches;
         }
 
+        private static float HealthAfterVolleys(UnitKind defenderKind, int volleys)
+        {
+            var positions = new[]
+            {
+                new float2(-6, -0.3f), new float2(-6, -0.1f), new float2(-6, 0.1f), new float2(-6, 0.3f), float2.zero
+            };
+            var teams = new[] { 0, 0, 0, 0, 1 };
+            var kinds = new[] { UnitKind.Archer, UnitKind.Archer, UnitKind.Archer, UnitKind.Archer, defenderKind };
+            using var combat = new CombatHarness(positions, teams, kinds);
+            for (int tick = 0; tick < volleys * 24; tick++)
+            {
+                combat.Prepare(tick);
+                combat.System.Resolve(combat.Store, combat.SquadFrames, combat.LivingUnits);
+                combat.Grid.Rebuild(combat.Store.Positions);
+            }
+            return combat.Store.Count > 4 ? combat.Store.Combat[4].Health : 0;
+        }
+
+        private static int[] RunGuardianTrace()
+        {
+            using var battle = new BattleSimulation(new[]
+            {
+                new SquadSpawn(0, new float2(-5, 0), 20, 5, 1, UnitKind.Archer),
+                new SquadSpawn(1, new float2(5, 0), 1, 1, 1, UnitKind.Guardian)
+            });
+            battle.StartBattle();
+            var trace = new int[1200 * 4];
+            int ticks = 0;
+            var frame = battle.ReadFrame();
+            while (ticks < 1200 && frame.Outcome == BattleOutcome.Ongoing)
+            {
+                battle.Step();
+                frame = battle.ReadFrame();
+                trace[ticks * 4] = (int)frame.Outcome;
+                trace[ticks * 4 + 1] = frame.GetLivingCount(0);
+                trace[ticks * 4 + 2] = frame.GetLivingCount(1);
+                trace[ticks * 4 + 3] = frame.Attacks.Length;
+                ticks++;
+            }
+            System.Array.Resize(ref trace, ticks * 4);
+            return trace;
+        }
+
         private sealed class CombatHarness : System.IDisposable
         {
             public readonly UnitStore Store;
@@ -280,19 +382,23 @@ namespace BattleScale.Tests
             private readonly SquadFrame[] squads;
             private readonly SquadPassage[] passages;
             private readonly bool[] formationReady;
+            public readonly SquadFrame[] SquadFrames;
+            public readonly int[] LivingUnits = new int[2];
 
-            public CombatHarness(float2[] positions, int[] teams)
+            public CombatHarness(float2[] positions, int[] teams, UnitKind[] kinds = null)
             {
                 Store = new UnitStore(positions.Length);
                 Grid = new UnitSpatialGrid(new float2(-50), new int2(50), 2, positions.Length);
                 System = new CombatSystem(positions.Length, positions.Length);
                 squads = new SquadFrame[positions.Length];
+                SquadFrames = squads;
                 passages = new SquadPassage[positions.Length];
                 formationReady = new bool[positions.Length];
                 for (int i = 0; i < positions.Length; i++)
                 {
-                    Store.TryCreate(positions[i], default, out _, new FormationSlot(i, default));
+                    Store.TryCreate(positions[i], default, out _, new FormationSlot(i, default), kinds == null ? UnitKind.Infantry : kinds[i]);
                     squads[i] = new SquadFrame(teams[i], positions[i], positions[i]);
+                    LivingUnits[teams[i]]++;
                     formationReady[i] = true;
                 }
                 System.StartBattle();

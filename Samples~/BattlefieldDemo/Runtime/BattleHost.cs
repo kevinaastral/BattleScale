@@ -41,6 +41,12 @@ namespace BattleScale.UnityHost
             new Matrix4x4[BatchSize]
         };
         private readonly int[] archerBatchCounts = new int[TeamCount];
+        private readonly Matrix4x4[][] guardianBatches =
+        {
+            new Matrix4x4[BatchSize],
+            new Matrix4x4[BatchSize]
+        };
+        private readonly int[] guardianBatchCounts = new int[TeamCount];
         private readonly AttackEvent[] attackTrails = new AttackEvent[AttackTrailCapacity];
         private readonly float[] attackExpiry = new float[AttackTrailCapacity];
         private readonly Matrix4x4[] sceneryMatrices = new Matrix4x4[48];
@@ -56,6 +62,7 @@ namespace BattleScale.UnityHost
         private Camera viewCamera;
         private Mesh infantryMesh;
         private Mesh archerMesh;
+        private Mesh guardianMesh;
         private Mesh treeMesh;
         private Mesh ridgeMesh;
         private Material treeMaterial;
@@ -88,6 +95,7 @@ namespace BattleScale.UnityHost
             viewCamera = GetComponent<Camera>();
             infantryMesh = CreateFighterMesh(false);
             archerMesh = CreateFighterMesh(true);
+            guardianMesh = CreateGuardianMesh();
             treeMesh = CreateTreeMesh();
             ridgeMesh = CreateRidgeMesh();
             treeMaterial = new Material(groundMaterial) { name = "Field foliage" };
@@ -135,7 +143,9 @@ namespace BattleScale.UnityHost
                     float2 center = battleDemo
                         ? new float2(team == 0 ? -16 : 16, ranks[index])
                         : new float2(team == 0 ? -31f : 31f, (index - 2) * 13f);
-                    UnitKind kind = battleDemo && (index == 0 || index == 4) ? UnitKind.Archer : UnitKind.Infantry;
+                    UnitKind kind = battleDemo && index == SquadsPerTeam / 2
+                        ? UnitKind.Guardian
+                        : battleDemo && (index == 0 || index == 4) ? UnitKind.Archer : UnitKind.Infantry;
                     squads[team * SquadsPerTeam + index] =
                         new SquadSpawn(team, center, 100, Columns, 1f, kind);
                 }
@@ -180,6 +190,7 @@ namespace BattleScale.UnityHost
             simulation = null;
             if (infantryMesh != null) Destroy(infantryMesh);
             if (archerMesh != null) Destroy(archerMesh);
+            if (guardianMesh != null) Destroy(guardianMesh);
             if (treeMesh != null) Destroy(treeMesh);
             if (ridgeMesh != null) Destroy(ridgeMesh);
             if (treeMaterial != null) Destroy(treeMaterial);
@@ -295,31 +306,38 @@ namespace BattleScale.UnityHost
             {
                 var squad = frame.GetSquad(frame.GetUnitSquad(row));
                 float2 position = math.lerp(frame.PreviousPositions[row], frame.Positions[row], alpha);
-                bool archer = frame.GetUnitKind(row) == UnitKind.Archer;
+                UnitKind kind = frame.GetUnitKind(row);
                 Vector3 world = new Vector3(position.x, 0, position.y);
                 float2 velocity = frame.Positions[row] - frame.PreviousPositions[row];
                 Quaternion facing = math.lengthsq(velocity) > 0.0001f
                     ? Quaternion.LookRotation(new Vector3(velocity.x, 0, velocity.y))
                     : (squad.Team == 0 ? Quaternion.Euler(0, 90, 0) : Quaternion.Euler(0, -90, 0));
                 Matrix4x4 matrix = Matrix4x4.TRS(world, facing, Vector3.one);
-                if (archer)
+                if (kind == UnitKind.Guardian)
+                {
+                    int index = guardianBatchCounts[squad.Team]++;
+                    guardianBatches[squad.Team][index] = matrix;
+                    if (guardianBatchCounts[squad.Team] == BatchSize) DrawBatch(squad.Team, UnitKind.Guardian);
+                }
+                else if (kind == UnitKind.Archer)
                 {
                     int index = archerBatchCounts[squad.Team]++;
                     archerBatches[squad.Team][index] = matrix;
-                    if (archerBatchCounts[squad.Team] == BatchSize) DrawBatch(squad.Team, true);
+                    if (archerBatchCounts[squad.Team] == BatchSize) DrawBatch(squad.Team, UnitKind.Archer);
                 }
                 else
                 {
                     int index = batchCounts[squad.Team]++;
                     batches[squad.Team][index] = matrix;
-                    if (batchCounts[squad.Team] == BatchSize) DrawBatch(squad.Team, false);
+                    if (batchCounts[squad.Team] == BatchSize) DrawBatch(squad.Team, UnitKind.Infantry);
                 }
             }
 
             for (int team = 0; team < TeamCount; team++)
             {
-                DrawBatch(team, false);
-                DrawBatch(team, true);
+                DrawBatch(team, UnitKind.Infantry);
+                DrawBatch(team, UnitKind.Archer);
+                DrawBatch(team, UnitKind.Guardian);
             }
             if (InspectingNeighbors && neighborhoodMaterial != null)
                 neighborhood.Draw(frame, unitMesh, neighborhoodMaterial);
@@ -329,16 +347,33 @@ namespace BattleScale.UnityHost
                 LastRenderCpuMilliseconds = (Stopwatch.GetTimestamp() - renderStart) * (1000d / Stopwatch.Frequency);
         }
 
-        private void DrawBatch(int team, bool archer)
+        private void DrawBatch(int team, UnitKind kind)
         {
-            int count = archer ? archerBatchCounts[team] : batchCounts[team];
+            int count = kind switch
+            {
+                UnitKind.Archer => archerBatchCounts[team],
+                UnitKind.Guardian => guardianBatchCounts[team],
+                _ => batchCounts[team]
+            };
             if (count == 0)
                 return;
 
             var parameters = new RenderParams(teamMaterials[team]);
-            Graphics.RenderMeshInstanced(parameters, archer ? archerMesh : infantryMesh, 0,
-                archer ? archerBatches[team] : batches[team], count);
-            if (archer) archerBatchCounts[team] = 0;
+            Matrix4x4[] matrices = kind switch
+            {
+                UnitKind.Archer => archerBatches[team],
+                UnitKind.Guardian => guardianBatches[team],
+                _ => batches[team]
+            };
+            Mesh mesh = kind switch
+            {
+                UnitKind.Archer => archerMesh,
+                UnitKind.Guardian => guardianMesh,
+                _ => infantryMesh
+            };
+            Graphics.RenderMeshInstanced(parameters, mesh, 0, matrices, count);
+            if (kind == UnitKind.Archer) archerBatchCounts[team] = 0;
+            else if (kind == UnitKind.Guardian) guardianBatchCounts[team] = 0;
             else batchCounts[team] = 0;
         }
 
@@ -364,6 +399,27 @@ namespace BattleScale.UnityHost
                 AddOctahedron(vertices, triangles, new Vector3(0.22f, 1.38f, 0.18f), new Vector3(0.08f, 0.14f, 0.08f));
             }
             var mesh = new Mesh { name = archer ? "Low-poly archer" : "Low-poly infantry" };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh CreateGuardianMesh()
+        {
+            var vertices = new List<Vector3>(108);
+            var triangles = new List<int>(216);
+            AddBox(vertices, triangles, new Vector3(0, 0.5f, 0), new Vector3(0.38f, 0.55f, 0.3f));
+            AddOctahedron(vertices, triangles, new Vector3(0, 0.98f, 0), new Vector3(0.18f, 0.2f, 0.18f));
+            AddBox(vertices, triangles, new Vector3(-0.12f, 0.15f, 0), new Vector3(0.12f, 0.3f, 0.14f));
+            AddBox(vertices, triangles, new Vector3(0.12f, 0.15f, 0), new Vector3(0.12f, 0.3f, 0.14f));
+            AddOrientedBox(vertices, triangles, new Vector3(0, 0.68f, 0.36f),
+                new Vector3(0.56f, 0.76f, 0.16f), Quaternion.identity);
+            AddOctahedron(vertices, triangles, new Vector3(0, 0.72f, 0.46f), new Vector3(0.11f, 0.14f, 0.05f));
+            AddRod(vertices, triangles, new Vector3(0.28f, 0.3f, 0.12f), new Vector3(0.28f, 1.28f, 0.12f), 0.045f);
+
+            var mesh = new Mesh { name = "Low-poly Guardian with shield" };
             mesh.SetVertices(vertices);
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateNormals();
@@ -618,7 +674,7 @@ namespace BattleScale.UnityHost
 
                 var center = (attack.Start + attack.End) * 0.5f;
                 var rotation = Quaternion.LookRotation(new Vector3(delta.x, 0, delta.y));
-                float width = attack.Kind == UnitKind.Archer ? 0.08f : 0.16f;
+                float width = attack.Kind == UnitKind.Archer ? 0.08f : attack.Kind == UnitKind.Guardian ? 0.22f : 0.16f;
                 var scale = new Vector3(width, width, math.max(width, distance));
                 var matrix = Matrix4x4.TRS(new Vector3(center.x, 0.85f, center.y), rotation, scale);
                 int team = attack.Team;
@@ -674,7 +730,7 @@ namespace BattleScale.UnityHost
                 $"BattleScale  |  {frame.Positions.Length:N0} units  |  Tick {frame.Tick}  |  {battleStatus}  |  Red {frame.GetLivingCount(0):N0}  ·  Blue {frame.GetLivingCount(1):N0}");
             string help = InspectingNeighbors
                 ? "Left click unit   ·   N resume squad selection"
-                : "Left click squad   ·   Shift-click second squad   ·   Right click move   ·   Space pause   ·   . step   ·   B battle";
+                : "Left click squad   ·   Shift-click second squad   ·   Right click move   ·   Space pause   ·   . step   ·   B battle (Guardian center ranks)";
             GUI.Label(new Rect(14, 55, Screen.width - 28, 23), help);
             if (GUI.Button(new Rect(14, 31, 92, 22), Paused ? "Resume" : "Pause"))
                 TogglePause();

@@ -139,9 +139,14 @@ namespace BattleScale.Demo.Tests
                 Assert.That(host.Frame.GetLivingCount(0), Is.EqualTo(500));
                 Assert.That(host.Frame.GetLivingCount(1), Is.EqualTo(500));
                 int archers = 0;
+                int guardians = 0;
                 for (int row = 0; row < host.Frame.Positions.Length; row++)
+                {
                     archers += host.Frame.GetUnitKind(row) == UnitKind.Archer ? 1 : 0;
+                    guardians += host.Frame.GetUnitKind(row) == UnitKind.Guardian ? 1 : 0;
+                }
                 Assert.That(archers, Is.EqualTo(400));
+                Assert.That(guardians, Is.EqualTo(200));
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Space));
                 yield return null;
                 Assert.That(host.Paused, Is.True);

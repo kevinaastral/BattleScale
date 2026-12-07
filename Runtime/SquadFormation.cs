@@ -5,7 +5,8 @@ namespace BattleScale.Simulation
     public enum UnitKind
     {
         Infantry,
-        Archer
+        Archer,
+        Guardian
     }
 
     public readonly struct SquadSpawn

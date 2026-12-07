@@ -97,6 +97,7 @@ Tests/Runtime/                   Package Edit Mode tests
 Samples~/BattlefieldDemo/        Optional scene, Unity host, and controls
 Documentation~/                  Design, roadmap, GIF, and benchmark evidence
 package.json                     Unity Package Manager metadata
+LICENSE                          MIT license for BattleScale-authored repository content
 ```
 
 ## License

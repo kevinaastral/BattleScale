@@ -14,9 +14,17 @@ GitHub Actions uploads three artifacts for 14 days:
 
 These artifacts are CI evidence and review downloads; the workflow does not publish a GitHub release.
 
+## Latest remote run
+
+Remote run [47846157635](https://github.com/kevinaastral/BattleScale/actions/runs/47846157635) on commit `8a70a8b` did **not** reach Unity in either Edit Mode test step. Both stopped with `Unknown argument: noCoverageEnabled`. The Windows build step separately reported missing Unity license/serial secrets.
+
+These are two independent failures. Current [GameCI Test Runner guidance](https://game.ci/docs/github/test-runner/) and the [v4.4.0 release notes](https://github.com/game-ci/unity-test-runner/releases/tag/v4.4.0) say `coverageEnabled: false` requires `unity-test-runner` v4.4.0 or later and a GameCI CLI release newer than v0.1.77. The [public CLI releases](https://github.com/game-ci/cli/releases) page still lists v0.1.77 as the latest release. The runner's `noCoverageEnabled` argument is therefore rejected before Unity starts; adding license secrets alone would address the build's license failure but would not make the test steps runnable. Keep coverage disabled, as the workflow does, until a compatible CLI release or another documented and validated workaround is available.
+
+This remote failure is separate from local validation: a fresh consuming Unity project previously passed 57/57 core and 2/2 demo Edit Mode tests, and its Windows Player built and batch-started locally. Those local results do not make the remote workflow passing.
+
 ## Required Unity license secrets
 
-Create repository Actions secrets in **Settings → Secrets and variables → Actions** before the first workflow run. GameCI needs a Unity license to run both Editor test actions and the build action. Do not put credentials in tracked manifests or workflow files.
+Create repository Actions secrets in **Settings → Secrets and variables → Actions** before a future build-capable remote run. GameCI needs a Unity license to run both Editor test actions and the build action. Do not put credentials in tracked manifests or workflow files.
 
 | License type | Required secrets |
 | --- | --- |
@@ -61,4 +69,4 @@ The editor must have Windows Standalone build support installed. The sample buil
 
 The CI job uses a headless Editor and verifies compile, Edit Mode tests, and Player build. It does not run a visible desktop smoke test, GPU timing, rendered performance suite, or the recorded performance matrices. Windows build output is generated in CI but is not committed or attached to a release.
 
-Still pending for M10 are configuring the Unity license secrets and obtaining a passing remote workflow run, the repository license decision, the narrated or captioned approximately 90-second project video, and an explicit public release publication decision. These workflow artifacts do not decide or perform those release steps.
+Still pending for M10 are a compatible GameCI CLI/test-runner path for `coverageEnabled: false`, configuring the Unity license secrets for the build, and a passing remote workflow run, the repository license decision, the narrated or captioned approximately 90-second project video, and an explicit public release publication decision. These workflow artifacts do not decide or perform those release steps.

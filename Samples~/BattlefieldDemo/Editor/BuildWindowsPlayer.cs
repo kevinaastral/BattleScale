@@ -11,6 +11,8 @@ namespace BattleScale.Editor
     {
         public static void Build()
         {
+            bool enableFrameTimingStats = Array.IndexOf(Environment.GetCommandLineArgs(), "-buildEnableFrameTimingStats") >= 0;
+            bool previousFrameTimingStats = PlayerSettings.enableFrameTimingStats;
             string output = Environment.GetEnvironmentVariable("BATTLESCALE_PLAYER_OUTPUT");
             if (string.IsNullOrWhiteSpace(output))
                 output = GetCommandLineOutput();
@@ -27,11 +29,21 @@ namespace BattleScale.Editor
                 target = BuildTarget.StandaloneWindows64,
                 options = BuildOptions.CompressWithLz4HC
             };
-            BuildReport report = BuildPipeline.BuildPlayer(options);
-            if (report.summary.result != BuildResult.Succeeded)
-                throw new BuildFailedException($"Windows build ended with {report.summary.result}.");
+            try
+            {
+                if (enableFrameTimingStats)
+                    PlayerSettings.enableFrameTimingStats = true;
+                BuildReport report = BuildPipeline.BuildPlayer(options);
+                if (report.summary.result != BuildResult.Succeeded)
+                    throw new BuildFailedException($"Windows build ended with {report.summary.result}.");
 
-            Debug.Log($"Windows player written to {output} ({report.summary.totalSize} bytes).");
+                Debug.Log($"Windows player written to {output} ({report.summary.totalSize} bytes). Frame Timing Stats: {enableFrameTimingStats}.");
+            }
+            finally
+            {
+                if (enableFrameTimingStats)
+                    PlayerSettings.enableFrameTimingStats = previousFrameTimingStats;
+            }
         }
 
         private static string GetCommandLineOutput()

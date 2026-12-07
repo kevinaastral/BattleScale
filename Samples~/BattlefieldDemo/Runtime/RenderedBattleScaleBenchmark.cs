@@ -6,6 +6,7 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 using BattleScale.Simulation;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace BattleScale.UnityHost
 {
@@ -26,6 +27,7 @@ namespace BattleScale.UnityHost
                     throw new InvalidOperationException("Rendered benchmark requires an active graphics device; remove -nographics.");
 
                 bool renderOnly = Array.IndexOf(args, "-benchRenderOnly") >= 0;
+                bool captureFrameTimings = Array.IndexOf(args, "-benchGpuTiming") >= 0;
                 int units = ReadInteger(args, "-benchUnits", 1000);
                 double warmupSeconds = ReadNumber(args, "-benchWarmupSeconds", 10);
                 double sampleSeconds = ReadNumber(args, "-benchSampleSeconds", 60);
@@ -50,7 +52,7 @@ namespace BattleScale.UnityHost
                 Application.targetFrameRate = vSync == 0 ? targetFps : -1;
                 Application.runInBackground = true;
                 session = new Session(host, setup, units, warmupSeconds, sampleSeconds, width, height,
-                    targetFps, vSync, renderOnly, output);
+                    targetFps, vSync, renderOnly, captureFrameTimings, output);
                 string mode = renderOnly ? "frozen render only" : "simulation plus rendering";
                 Debug.Log($"BattleScale rendered benchmark started: {units} units, mode={mode}, {width}x{height}, VSync={vSync}, target FPS={targetFps}, warmup={warmupSeconds:F1}s, sample={sampleSeconds:F1}s");
             }
@@ -108,6 +110,7 @@ namespace BattleScale.UnityHost
             private readonly BattleScaleBenchmark.ScenarioSetup setup;
             private readonly int units, width, height, targetFps, vSync;
             private readonly bool renderOnly;
+            private readonly bool captureFrameTimings;
             private readonly double warmupSeconds, sampleSeconds;
             private readonly string outputDirectory;
             private readonly long startTimestamp;
@@ -117,17 +120,26 @@ namespace BattleScale.UnityHost
             private readonly double[] tickMilliseconds, gridMilliseconds, tickElapsedSeconds;
             private readonly long[] queryCandidates, allocatedBytes;
             private readonly int[] alive0, alive1;
+            private readonly FrameTiming[] timingBuffer;
+            private readonly TimedFrameTiming[] timingSamples;
             private readonly Stopwatch timer = Stopwatch.StartNew();
             private long previousFrameTimestamp;
+            private ulong latestTimingTimestamp;
+            private ulong sampleTimingStartTimestamp, sampleTimingCutoffTimestamp;
             private int previousFrameTickCount, stepCount, frameCount, tickSampleCount, acceptedOrders;
+            private int timingSampleCount, timingPollsWithoutResult, duplicateTimingReads;
             private bool sampleStarted;
+            private bool timingSupported;
+            private bool timingWindowStarted, timingWindowClosed;
+            private bool gpuTimingSupported;
+            private string timingStatus;
             private double traveled0, traveled1, sampleStartTravel0, sampleStartTravel1;
             private float2 previousCenter0, previousCenter1;
             private double accumulator;
 
             public Session(BattleHost host, BattleScaleBenchmark.ScenarioSetup setup, int units,
                 double warmupSeconds, double sampleSeconds, int width, int height, int targetFps, int vSync,
-                bool renderOnly, string outputDirectory)
+                bool renderOnly, bool captureFrameTimings, string outputDirectory)
             {
                 this.setup = setup;
                 this.units = units;
@@ -138,17 +150,21 @@ namespace BattleScale.UnityHost
                 this.targetFps = targetFps;
                 this.vSync = vSync;
                 this.renderOnly = renderOnly;
+                this.captureFrameTimings = captureFrameTimings;
                 this.outputDirectory = outputDirectory;
                 startTimestamp = Stopwatch.GetTimestamp();
                 const int MaxSampledFramesPerSecond = 1000;
                 int capacityFps = MaxSampledFramesPerSecond;
                 int frameCapacity = checked((int)Math.Ceiling(sampleSeconds * capacityFps) + 8);
+                int timingCapacity = checked(frameCapacity + 256);
                 int tickCapacity = checked((int)Math.Ceiling(sampleSeconds * 80) + 32);
                 frameMilliseconds = new double[frameCapacity];
                 renderCpuMilliseconds = new double[frameCapacity];
                 frameElapsedSeconds = new double[frameCapacity];
                 ticksPerFrame = new int[frameCapacity];
                 focusedFrames = new bool[frameCapacity];
+                timingBuffer = captureFrameTimings ? new FrameTiming[64] : null;
+                timingSamples = captureFrameTimings ? new TimedFrameTiming[timingCapacity] : null;
                 tickMilliseconds = new double[tickCapacity];
                 gridMilliseconds = new double[tickCapacity];
                 tickElapsedSeconds = new double[tickCapacity];
@@ -158,12 +174,33 @@ namespace BattleScale.UnityHost
                 alive1 = new int[tickCapacity];
                 previousCenter0 = setup.Spawns[0].Center;
                 previousCenter1 = setup.Spawns[1].Center;
+                bool featureEnabled = !captureFrameTimings || FrameTimingManager.IsFeatureEnabled();
+                timingSupported = captureFrameTimings && featureEnabled && SystemInfo.supportsDynamicResolution &&
+                    SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D12;
+                timingStatus = !captureFrameTimings ? "disabled" : !featureEnabled
+                    ? "unsupported-feature-disabled" : !SystemInfo.supportsDynamicResolution
+                        ? "unsupported-dynamic-resolution" : SystemInfo.graphicsDeviceType != GraphicsDeviceType.Direct3D12
+                            ? "unsupported-requires-d3d12" : "supported";
+                gpuTimingSupported = timingSupported && FrameTimingManager.GetGpuTimerFrequency() > 0;
             }
 
             public void Update(BattleHost host)
             {
                 long timestamp = Stopwatch.GetTimestamp();
                 double elapsedSeconds = (timestamp - startTimestamp) / (double)Stopwatch.Frequency;
+                bool sampleWindowEnded = elapsedSeconds >= warmupSeconds + sampleSeconds;
+                if (captureFrameTimings && timingSupported && sampleWindowEnded && !timingWindowClosed)
+                {
+                    timingWindowClosed = true;
+                    sampleTimingCutoffTimestamp = latestTimingTimestamp;
+                }
+                if (captureFrameTimings && timingSupported)
+                    ReadFrameTimings(elapsedSeconds);
+                if (captureFrameTimings && timingSupported && !timingWindowStarted && elapsedSeconds >= warmupSeconds)
+                {
+                    timingWindowStarted = true;
+                    sampleTimingStartTimestamp = latestTimingTimestamp;
+                }
                 if (previousFrameTimestamp != 0 && elapsedSeconds >= warmupSeconds && elapsedSeconds < warmupSeconds + sampleSeconds)
                     RecordFrame(elapsedSeconds,
                         (timestamp - previousFrameTimestamp) * (1000d / Stopwatch.Frequency),
@@ -180,6 +217,8 @@ namespace BattleScale.UnityHost
 
                 if (elapsedSeconds >= warmupSeconds + sampleSeconds)
                 {
+                    if (captureFrameTimings && timingSupported && elapsedSeconds < warmupSeconds + sampleSeconds + 1)
+                        return;
                     Finish();
                     return;
                 }
@@ -228,6 +267,39 @@ namespace BattleScale.UnityHost
                 }
             }
 
+            private void ReadFrameTimings(double elapsedSeconds)
+            {
+                FrameTimingManager.CaptureFrameTimings();
+                uint count = FrameTimingManager.GetLatestTimings((uint)timingBuffer.Length, timingBuffer);
+                if (count == 0)
+                {
+                    timingPollsWithoutResult++;
+                    return;
+                }
+
+                for (int i = (int)count - 1; i >= 0; i--)
+                {
+                    FrameTiming timing = timingBuffer[i];
+                    ulong frameTimestamp = timing.frameStartTimestamp;
+                    if (frameTimestamp <= latestTimingTimestamp)
+                    {
+                        duplicateTimingReads++;
+                        continue;
+                    }
+                    latestTimingTimestamp = frameTimestamp;
+                    if (!timingWindowStarted || frameTimestamp <= sampleTimingStartTimestamp ||
+                        (timingWindowClosed && frameTimestamp > sampleTimingCutoffTimestamp))
+                        continue;
+                    if (timingSampleCount >= timingSamples.Length)
+                        throw new InvalidOperationException("Frame timing sample capacity exceeded.");
+                    timingSamples[timingSampleCount++] = new TimedFrameTiming
+                    {
+                        Timing = timing,
+                        RetrievedElapsedSeconds = elapsedSeconds
+                    };
+                }
+            }
+
             private void RecordFrame(double elapsedSeconds, double milliseconds, double renderCpuMilliseconds, int frameTicks)
             {
                 if (frameCount >= frameMilliseconds.Length)
@@ -268,6 +340,8 @@ namespace BattleScale.UnityHost
                 File.WriteAllText(prefix + ".ticks.csv", TicksCsv(), new UTF8Encoding(false));
                 File.WriteAllText(prefix + ".summary.txt", Summary(), Encoding.UTF8);
                 File.WriteAllText(prefix + ".environment.txt", EnvironmentInfo(), Encoding.UTF8);
+                if (captureFrameTimings)
+                    File.WriteAllText(prefix + ".frame-timings.csv", FrameTimingsCsv(), new UTF8Encoding(false));
                 Debug.Log($"BattleScale rendered benchmark saved to {Path.GetFullPath(outputDirectory)} ({frameCount} frames, {tickSampleCount} ticks)");
                 session = null;
                 Application.Quit(0);
@@ -316,6 +390,7 @@ namespace BattleScale.UnityHost
                     $"Simulation Tick P50/P95/P99 ms: {tickStats}\nGrid P50/P95/P99 ms: {gridStats}\n" +
                     $"Query candidates P50/P95/P99: {candidateStats}\nManaged bytes/Tick P50/P95/P99: {allocationStats}\n" +
                     $"Alive unit ranges: {population}\nFocused sampled frames: {CountFocusedFrames()} / {frameCount}\n" +
+                    (captureFrameTimings ? FrameTimingSummary() : "") +
                     $"Window: {Screen.width}x{Screen.height}; requested {width}x{height}\nVSync count: {QualitySettings.vSyncCount}; targetFrameRate: {Application.targetFrameRate}\n" +
                     "LateUpdate CPU time covers host-side drawing work, including unit transform preparation and render-command submission; it is not GPU execution time.\n";
             }
@@ -330,6 +405,7 @@ namespace BattleScale.UnityHost
                 $"Unity: {Application.unityVersion}\nBuild GUID: {Application.buildGUID}\nSource revision: {Environment.GetEnvironmentVariable("BATTLESCALE_SOURCE_REVISION") ?? "unspecified"}\n" +
                 $"Platform: {Application.platform}\nOS: {SystemInfo.operatingSystem}\nCPU: {SystemInfo.processorType} ({SystemInfo.processorCount} logical processors)\nRAM MB: {SystemInfo.systemMemorySize}\n" +
                 $"Graphics: {SystemInfo.graphicsDeviceType} / {SystemInfo.graphicsDeviceName}\nRendering: headful Windows Player; frame intervals measured between Update starts\n" +
+                (captureFrameTimings ? $"Frame timing capture: {timingStatus}; Frame Timing Stats enabled={FrameTimingManager.IsFeatureEnabled()}; dynamic resolution supported={SystemInfo.supportsDynamicResolution}; CPU timer frequency={FrameTimingManager.GetCpuTimerFrequency()}; GPU timer frequency={FrameTimingManager.GetGpuTimerFrequency()}\n" : "Frame timing capture: disabled\n") +
                 $"Mode: {(renderOnly ? "render-only frozen snapshot; simulation Steps skipped" : "simulation plus rendering")}\n" +
                 $"Window requested/actual: {width}x{height} / {Screen.width}x{Screen.height}\nVSync count: {QualitySettings.vSyncCount}\nRequested target FPS: {targetFps}\nEffective targetFrameRate: {Application.targetFrameRate}\n" +
                 $"Warmup/sample seconds: {Format4(warmupSeconds)} / {Format4(sampleSeconds)}\nUnits: {units}\n" +
@@ -337,6 +413,61 @@ namespace BattleScale.UnityHost
                 $"Squad 0 team 0 units {setup.Spawns[0].MemberCount} center {Format2(setup.Spawns[0].Center)} order {Format2(setup.Destinations[0])}\n" +
                 $"Squad 1 team 1 units {setup.Spawns[1].MemberCount} center {Format2(setup.Spawns[1].Center)} order {Format2(setup.Destinations[1])}\n" +
                 "FrameMilliseconds is wall time between rendered-frame Update starts; LateUpdateCpuMilliseconds is host-side CPU time for the full LateUpdate drawing work, including transform preparation and render-command submission, not GPU time. Simulation StepMilliseconds is reported separately.\n";
+
+            private string FrameTimingsCsv()
+            {
+                var csv = new StringBuilder("TimingSample,FrameStartTimestamp,RetrievedElapsedSeconds,CpuFrameMilliseconds,CpuMainThreadMilliseconds,CpuRenderThreadMilliseconds,CpuPresentWaitMilliseconds,GpuFrameMilliseconds,TimingStatus\n");
+                if (!timingSupported)
+                    return csv.Append(",,,,,,,,").Append(timingStatus).Append('\n').ToString();
+                if (timingSampleCount == 0)
+                    return csv.Append(",,,,,,,,missing-no-completed-timing-samples\n").ToString();
+                for (int i = 0; i < timingSampleCount; i++)
+                {
+                    FrameTiming timing = timingSamples[i].Timing;
+                    csv.Append(i.ToString(CultureInfo.InvariantCulture)).Append(',')
+                        .Append(timing.frameStartTimestamp.ToString(CultureInfo.InvariantCulture)).Append(',')
+                        .Append(Format6(timingSamples[i].RetrievedElapsedSeconds)).Append(',')
+                        .Append(PositiveTiming(timing.cpuFrameTime)).Append(',')
+                        .Append(PositiveTiming(timing.cpuMainThreadFrameTime)).Append(',')
+                        .Append(PositiveTiming(timing.cpuRenderThreadFrameTime)).Append(',')
+                        .Append(PositiveTiming(timing.cpuMainThreadPresentWaitTime)).Append(',')
+                        .Append(PositiveTiming(timing.gpuFrameTime)).Append(',')
+                        .Append(IsPositiveFinite(timing.gpuFrameTime) ? "sampled" : !gpuTimingSupported
+                            ? "unsupported-gpu-timer" : "missing-gpu-sample").Append('\n');
+                }
+                return csv.ToString();
+            }
+
+            private string FrameTimingSummary()
+            {
+                int gpuCount = 0, cpuCount = 0;
+                var gpu = new double[timingSampleCount];
+                var cpu = new double[timingSampleCount];
+                for (int i = 0; i < timingSampleCount; i++)
+                {
+                    double gpuTime = timingSamples[i].Timing.gpuFrameTime;
+                    double cpuTime = timingSamples[i].Timing.cpuFrameTime;
+                    if (IsPositiveFinite(gpuTime)) gpu[gpuCount++] = gpuTime;
+                    if (IsPositiveFinite(cpuTime)) cpu[cpuCount++] = cpuTime;
+                }
+                return $"Frame timing capture status: {timingStatus}\nUnique timing rows: {timingSampleCount}; CPU timing rows: {cpuCount}; GPU timing rows: {gpuCount}; empty polls: {timingPollsWithoutResult}; duplicate/old reads: {duplicateTimingReads}\n" +
+                    $"FrameTiming CPU frame P50/P95/P99 ms: {(cpuCount == 0 ? "n/a" : Percentiles(cpu, cpuCount))}\n" +
+                    $"FrameTiming GPU capture status: {GpuTimingStatus()}\n" +
+                    $"FrameTiming GPU P50/P95/P99 ms: {(gpuCount == 0 ? "n/a" : Percentiles(gpu, gpuCount))}\n" +
+                    "FrameTimingManager GPU time is reported only for positive finite GPU samples; missing/zero GPU values are not measurements. Timing rows retain Unity's frameStartTimestamp because completed samples can arrive late.\n";
+            }
+
+            private static bool IsPositiveFinite(double value) => value > 0 && !double.IsNaN(value) && !double.IsInfinity(value);
+            private static string PositiveTiming(double milliseconds) => IsPositiveFinite(milliseconds) ? Format6(milliseconds) : "";
+
+            private string GpuTimingStatus() => !timingSupported ? timingStatus
+                : gpuTimingSupported ? "supported" : "unsupported-gpu-timer-frequency";
+
+            private struct TimedFrameTiming
+            {
+                public FrameTiming Timing;
+                public double RetrievedElapsedSeconds;
+            }
 
             private int CountFocusedFrames()
             {

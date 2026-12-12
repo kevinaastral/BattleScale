@@ -17,7 +17,11 @@ namespace BattleScale.UnityHost
         private const int SquadsPerTeam = 5;
         private const int Columns = 10;
         private const float PickRadius = 5f;
-        private const int HudHeight = 148;
+        private const int HudHeight = 200;
+        private const int BattleSquadsPerTeam = 10;
+        private const int BattleUnitsPerSquad = 500;
+        private const int BattleColumns = 25;
+        private const float BattleCameraDistance = 180f;
         private const int BatchSize = 128;
         private const int AttackTrailCapacity = 512;
         private const float CaptureInterval = 1f / 30f;
@@ -111,15 +115,17 @@ namespace BattleScale.UnityHost
         private bool rightPressOverUi;
         private bool extendBoxSelection;
         private bool settingsOpen;
-        private bool showPerformanceHud;
         private bool showMinimap = true;
         private int lastLowDetailUnits;
         private float lastFrameMilliseconds;
+        private GUIStyle performanceTitleStyle;
+        private GUIStyle performanceMetricsStyle;
+        private GUIStyle performanceDetailStyle;
 
         internal bool Paused { get; private set; }
         internal bool InspectingNeighbors { get; private set; }
         internal bool SettingsOpen => settingsOpen;
-        internal bool ShowPerformanceHud => showPerformanceHud;
+        internal bool ShowPerformanceHud => true;
         internal bool ShowMinimap => showMinimap;
         internal bool IsBoxSelecting => leftDragging;
         internal int LastLowDetailUnits => lastLowDetailUnits;
@@ -157,7 +163,7 @@ namespace BattleScale.UnityHost
             ridgeMaterial.enableInstancing = true;
             InitializeScenery();
             Paused = false;
-            ResetBattle();
+            StartBattleDemo();
         }
 
         private void Start()
@@ -185,20 +191,23 @@ namespace BattleScale.UnityHost
 
         private void ResetBattle(bool battleDemo = false)
         {
-            var squads = new SquadSpawn[TeamCount * SquadsPerTeam];
-            float[] ranks = { -24, -12, 0, 12, 24 };
+            int squadsPerTeam = battleDemo ? BattleSquadsPerTeam : SquadsPerTeam;
+            var squads = new SquadSpawn[TeamCount * squadsPerTeam];
             for (int team = 0; team < TeamCount; team++)
             {
-                for (int index = 0; index < SquadsPerTeam; index++)
+                for (int index = 0; index < squadsPerTeam; index++)
                 {
+                    int rank = battleDemo ? index / 2 : index;
+                    int column = battleDemo ? index % 2 : 0;
                     float2 center = battleDemo
-                        ? new float2(team == 0 ? -16 : 16, ranks[index])
+                        ? new float2(team == 0 ? -38.75f + column * 26f : 38.75f - column * 26f,
+                            (rank - 2) * 23f)
                         : new float2(team == 0 ? -31f : 31f, (index - 2) * 13f);
-                    UnitKind kind = battleDemo && index == SquadsPerTeam / 2
+                    UnitKind kind = battleDemo && rank == 2
                         ? UnitKind.Guardian
-                        : battleDemo && (index == 0 || index == 4) ? UnitKind.Archer : UnitKind.Infantry;
-                    squads[team * SquadsPerTeam + index] =
-                        new SquadSpawn(team, center, 100, Columns, 1f, kind);
+                        : battleDemo && (rank == 0 || rank == 4) ? UnitKind.Archer : UnitKind.Infantry;
+                    squads[team * squadsPerTeam + index] = new SquadSpawn(team, center,
+                        battleDemo ? BattleUnitsPerSquad : 100, battleDemo ? BattleColumns : Columns, 1f, kind);
                 }
             }
 
@@ -208,7 +217,7 @@ namespace BattleScale.UnityHost
             selectedSquads.Clear();
             InspectingNeighbors = false;
             map = battleDemo
-                ? new BattlefieldMap(new float2(-55, -38), new float2(55, 38))
+                ? new BattlefieldMap(new float2(-110, -65), new float2(110, 65))
                 : new BattlefieldMap(new float2(-55, -38), new float2(55, 38),
                     new BattlefieldWall(new float2(-2, -38), new float2(2, 2)),
                     new BattlefieldWall(new float2(-2, 5), new float2(2, 38)));
@@ -221,6 +230,10 @@ namespace BattleScale.UnityHost
         private void StartGateDemo()
         {
             ResetBattle();
+            cameraTarget = Vector3.zero;
+            cameraDistance = Mathf.Clamp(Vector3.Distance(viewCamera.transform.position,
+                cameraTarget), 32f, 130f);
+            ApplyCameraPose();
             int west = SquadsPerTeam / 2;
             int east = SquadsPerTeam + west;
             selectedSquads.Add(west);
@@ -232,6 +245,9 @@ namespace BattleScale.UnityHost
         private void StartBattleDemo()
         {
             ResetBattle(battleDemo: true);
+            cameraTarget = Vector3.zero;
+            cameraDistance = BattleCameraDistance;
+            ApplyCameraPose();
             Paused = false;
         }
 
@@ -272,8 +288,6 @@ namespace BattleScale.UnityHost
             UpdateCameraControls(mouse, keyboard);
             if (keyboard != null && keyboard.f2Key.wasPressedThisFrame)
                 settingsOpen = !settingsOpen;
-            if (keyboard != null && keyboard.f3Key.wasPressedThisFrame)
-                showPerformanceHud = !showPerformanceHud;
             if (keyboard != null && keyboard.mKey.wasPressedThisFrame)
                 showMinimap = !showMinimap;
             if (keyboard != null && keyboard.nKey.wasPressedThisFrame)
@@ -1051,67 +1065,54 @@ namespace BattleScale.UnityHost
         {
             var frame = Frame;
             GUI.Box(new Rect(0, 0, Screen.width, HudHeight), GUIContent.none);
-            string battleStatus = frame.Outcome switch
-            {
-                BattleOutcome.Ongoing => "Battle in progress",
-                BattleOutcome.Team0Wins => "Red wins",
-                BattleOutcome.Team1Wins => "Blue wins",
-                BattleOutcome.Draw => "Draw",
-                _ => "Ready"
-            };
-            GUI.Label(new Rect(14, 7, Screen.width - 28, 23),
-                $"BattleScale  |  {frame.Positions.Length:N0} units  |  Tick {frame.Tick}  |  {battleStatus}  |  Red {frame.GetLivingCount(0):N0}  ·  Blue {frame.GetLivingCount(1):N0}");
+            DrawPerformanceHud(frame);
             string help = InspectingNeighbors
                 ? "Left click unit   ·   N resume squad selection"
-                : "Left click squad   ·   Shift-click second squad   ·   Right click move   ·   Space pause   ·   . step   ·   B battle (Guardian center ranks)";
-            GUI.Label(new Rect(14, 55, Screen.width - 28, 23), help);
-            if (GUI.Button(new Rect(14, 31, 92, 22), Paused ? "Resume" : "Pause"))
+                : "Left click / box select   ·   Shift add   ·   Right click move   ·   Space pause   ·   . step   ·   B 10,000 battle   ·   G gate   ·   F2 settings   ·   M minimap";
+            GUI.Label(new Rect(18, 116, Screen.width - 36, 20), help);
+            if (GUI.Button(new Rect(14, 140, 92, 22), Paused ? "Resume" : "Pause"))
                 TogglePause();
             bool guiEnabled = GUI.enabled;
             GUI.enabled = guiEnabled && Paused;
-            if (GUI.Button(new Rect(112, 31, 70, 22), "Step"))
+            if (GUI.Button(new Rect(112, 140, 70, 22), "Step"))
                 StepWhilePaused();
             GUI.enabled = guiEnabled;
 
-            if (GUI.Button(new Rect(193, 31, 108, 22), InspectingNeighbors ? "Squads [N]" : "Neighbors [N]"))
+            if (GUI.Button(new Rect(193, 140, 108, 22), InspectingNeighbors ? "Squads [N]" : "Neighbors [N]"))
                 InspectingNeighbors = !InspectingNeighbors;
-            if (GUI.Button(new Rect(312, 31, 152, 22), "Reset & gate demo [G]"))
+            if (GUI.Button(new Rect(312, 140, 152, 22), "Reset & gate demo [G]"))
             {
                 StartGateDemo();
                 return;
             }
-            if (GUI.Button(new Rect(474, 31, 145, 22), "Battle demo [B]"))
+            if (GUI.Button(new Rect(474, 140, 145, 22), "Reset 10,000 battle [B]"))
             {
                 StartBattleDemo();
                 return;
             }
-            if (GUI.Button(new Rect(628, 31, 92, 22), settingsOpen ? "Settings [F2] ✓" : "Settings [F2]"))
+            if (GUI.Button(new Rect(628, 140, 92, 22), settingsOpen ? "Settings [F2] ✓" : "Settings [F2]"))
                 settingsOpen = !settingsOpen;
-            if (GUI.Button(new Rect(725, 31, 78, 22), showPerformanceHud ? "HUD [F3] ✓" : "HUD [F3]"))
-                showPerformanceHud = !showPerformanceHud;
-            if (GUI.Button(new Rect(808, 31, 88, 22), showMinimap ? "Map [M] ✓" : "Map [M]"))
+            if (GUI.Button(new Rect(725, 140, 88, 22), showMinimap ? "Map [M] ✓" : "Map [M]"))
                 showMinimap = !showMinimap;
             if (InspectingNeighbors)
             {
                 string stats = frame.InspectedUnitRow < 0
                     ? $"Grid {frame.GridBuildMilliseconds:F3} ms   ·   Select a unit"
                     : $"Grid {frame.GridBuildMilliseconds:F3} ms   ·   {neighborhood.Neighbors} neighbors / {neighborhood.Candidates} candidates";
-                GUI.Label(new Rect(270, 55, Screen.width - 280, 23), stats);
+                GUI.Label(new Rect(270, 116, Screen.width - 280, 20), stats);
             }
             for (int row = 0; row < selectedSquads.Count; row++)
             {
                 int index = selectedSquads[row];
                 var squad = frame.GetSquad(index);
                 string label = $"Squad {index + 1}";
-                GUI.Label(new Rect(14, 77 + 22 * row, 620, 23), $"{label}  ·  {OrderStatus(frame, index)}");
+                GUI.Label(new Rect(14, 166 + 22 * row, 620, 23), $"{label}  ·  {OrderStatus(frame, index)}");
                 DrawMarker(squad.Center, (index + 1).ToString());
                 if (!squad.Center.Equals(squad.Destination))
                     DrawMarker(squad.Destination, "+");
             }
             if (leftDragging)
                 DrawSelectionRectangle(ScreenRect(leftPressPosition, selectionPointer));
-            if (showPerformanceHud)
-                DrawPerformanceHud(frame);
             if (showMinimap)
                 DrawMinimap(frame);
             if (settingsOpen)
@@ -1132,15 +1133,35 @@ namespace BattleScale.UnityHost
 
         private void DrawPerformanceHud(BattleFrame frame)
         {
-            var rect = new Rect(12, Screen.height - 84, 304, 70);
-            GUI.Box(rect, GUIContent.none);
             float fps = lastFrameMilliseconds > 0 ? 1000f / lastFrameMilliseconds : 0;
             int searches = (simulation as BattleSimulation)?.TargetSearchesLastStep ?? 0;
-            GUI.Label(new Rect(rect.x + 8, rect.y + 4, 290, 20),
-                $"Frame interval {lastFrameMilliseconds:F1} ms  ·  {fps:F0} FPS  ·  Tick CPU {frame.StepMilliseconds:F2} ms");
-            GUI.Label(new Rect(rect.x + 8, rect.y + 24, 290, 20),
-                $"Candidates {frame.CandidatesExamined:N0}  ·  target searches {searches:N0}  ·  active {frame.Positions.Length:N0}");
-            GUI.Label(new Rect(rect.x + 8, rect.y + 44, 290, 20), "Frame interval includes presentation waits; GPU time unavailable.");
+            if (performanceTitleStyle == null)
+            {
+                performanceTitleStyle = new GUIStyle(GUI.skin.label);
+                performanceTitleStyle.fontSize = 26;
+                performanceTitleStyle.fontStyle = FontStyle.Bold;
+                performanceTitleStyle.normal.textColor = Color.white;
+                performanceMetricsStyle = new GUIStyle(GUI.skin.label);
+                performanceMetricsStyle.fontSize = 22;
+                performanceMetricsStyle.fontStyle = FontStyle.Bold;
+                performanceMetricsStyle.normal.textColor = new Color(0.96f, 0.88f, 0.55f);
+                performanceDetailStyle = new GUIStyle(GUI.skin.label);
+                performanceDetailStyle.fontSize = 16;
+                performanceDetailStyle.normal.textColor = Color.white;
+            }
+
+            GUI.Label(new Rect(18, 7, Screen.width - 36, 31),
+                $"BATTLESCALE  |  {frame.Positions.Length:N0} ACTIVE UNITS  |  {fps:F1} FPS  ·  {lastFrameMilliseconds:F1} ms / frame",
+                performanceTitleStyle);
+            GUI.Label(new Rect(18, 40, Screen.width - 36, 25),
+                $"Tick {frame.StepMilliseconds:F2} ms   ·   Tick {frame.Tick:N0}   ·   Red alive {frame.GetLivingCount(0):N0}   ·   Blue alive {frame.GetLivingCount(1):N0}",
+                performanceMetricsStyle);
+            GUI.Label(new Rect(18, 67, Screen.width - 36, 21),
+                $"Grid {frame.GridBuildMilliseconds:F2} ms   ·   {frame.CandidatesExamined:N0} spatial candidates   ·   {searches:N0} target searches   ·   {frame.Attacks.Length:N0} attacks / tick",
+                performanceDetailStyle);
+            GUI.Label(new Rect(18, 89, Screen.width - 36, 21),
+                "Active optimizations: Jobs-parallel ORCA  ·  uniform-grid spatial queries  ·  swept collision checks  ·  instanced meshes with distance LOD",
+                performanceDetailStyle);
         }
 
         private void DrawMinimap(BattleFrame frame)

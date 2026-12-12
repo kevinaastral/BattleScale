@@ -44,7 +44,8 @@ namespace BattleScale.Demo.Tests
             var counts = new int[2];
             for (int row = 0; row < frame.Positions.Length; row++)
                 counts[frame.GetSquad(frame.GetUnitSquad(row)).Team]++;
-            Assert.That(counts, Is.EqualTo(new[] { 500, 500 }));
+            Assert.That(frame.Positions.Length, Is.EqualTo(10000));
+            Assert.That(counts, Is.EqualTo(new[] { 5000, 5000 }));
 
             // Route queued input to the game even when the batch Editor has no focused Game view.
             var settings = InputSystem.settings;
@@ -56,10 +57,13 @@ namespace BattleScale.Demo.Tests
             var mouse = InputSystem.AddDevice<Mouse>();
             try
             {
-                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Space));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.G, Key.Space));
                 yield return null;
                 Assert.That(host.Paused, Is.True);
+                Assert.That(host.Frame.Positions.Length, Is.EqualTo(1000),
+                    "The gate scenario remains a smaller movement regression after verifying the 10,000-unit default.");
                 long tick = host.Frame.Tick;
+                int pathSearchesBeforeMove = host.Frame.PathSearches;
 
                 var center = host.Frame.GetSquad(2).Center;
                 Vector2 origin = camera.WorldToScreenPoint(new Vector3(center.x, 0, center.y));
@@ -93,7 +97,7 @@ namespace BattleScale.Demo.Tests
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Period));
                 yield return null;
                 Assert.That(host.Frame.GetSquad(2).MoveOrder, Is.EqualTo(MoveOrderStatus.Accepted));
-                Assert.That(host.Frame.PathSearches, Is.EqualTo(1));
+                Assert.That(host.Frame.PathSearches, Is.EqualTo(pathSearchesBeforeMove + 1));
                 Assert.That(host.Frame.GetSquadRoute(2).Length, Is.GreaterThan(2));
 
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.N));
@@ -153,8 +157,9 @@ namespace BattleScale.Demo.Tests
                 yield return null;
                 Assert.That(host.Frame.Tick, Is.LessThanOrEqualTo(1));
                 Assert.That(host.Frame.Outcome, Is.EqualTo(BattleOutcome.Ongoing));
-                Assert.That(host.Frame.GetLivingCount(0), Is.EqualTo(500));
-                Assert.That(host.Frame.GetLivingCount(1), Is.EqualTo(500));
+                Assert.That(host.Frame.Positions.Length, Is.EqualTo(10000));
+                Assert.That(host.Frame.GetLivingCount(0), Is.EqualTo(5000));
+                Assert.That(host.Frame.GetLivingCount(1), Is.EqualTo(5000));
                 int archers = 0;
                 int guardians = 0;
                 for (int row = 0; row < host.Frame.Positions.Length; row++)
@@ -162,8 +167,8 @@ namespace BattleScale.Demo.Tests
                     archers += host.Frame.GetUnitKind(row) == UnitKind.Archer ? 1 : 0;
                     guardians += host.Frame.GetUnitKind(row) == UnitKind.Guardian ? 1 : 0;
                 }
-                Assert.That(archers, Is.EqualTo(400));
-                Assert.That(guardians, Is.EqualTo(200));
+                Assert.That(archers, Is.EqualTo(4000));
+                Assert.That(guardians, Is.EqualTo(2000));
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Space));
                 yield return null;
                 Assert.That(host.Paused, Is.True);
@@ -244,11 +249,7 @@ namespace BattleScale.Demo.Tests
                 Assert.That(host.LodDistance, Is.EqualTo(145));
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState());
                 yield return null;
-                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F3));
-                yield return null;
-                Assert.That(host.ShowPerformanceHud, Is.True);
-                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
-                yield return null;
+                Assert.That(host.ShowPerformanceHud, Is.True, "The large performance HUD is always visible.");
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.M));
                 yield return null;
                 Assert.That(host.ShowMinimap, Is.False);

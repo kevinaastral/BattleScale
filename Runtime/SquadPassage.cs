@@ -3,302 +3,382 @@ using Unity.Mathematics;
 
 namespace BattleScale.Simulation
 {
-    internal sealed class SquadPassage
-    {
-        private const float SampleStep = 0.25f;
-        private const float ArrivalTolerance = 0.0001f;
-        private enum Phase { Approach, Passage, Departure, Complete }
+internal sealed class SquadPassage
+{
+	private enum Phase
+	{
+		Approach,
+		Passage,
+		Departure,
+		Complete
+	}
 
-        private readonly float2[] points;
-        private readonly float[] distances;
-        private readonly float[] progress;
-        private readonly float[] planned;
-        private readonly int[] predecessor;
-        private readonly int[] rank;
-        private readonly int[] exitSlots;
-        private readonly SquadSpawn formation;
-        private readonly float spacing;
-        private readonly float approachEnd;
-        private readonly float departureStart;
-        private readonly float entrance;
-        private readonly float exit;
-        private readonly bool requiresPassage;
-        private float march;
-        private Phase phase;
-        private int cleared;
-        private int entered;
+	private const float SampleStep = 0.25f;
 
-        public SquadPassage(float2[] points, SquadSpawn formation, BattlefieldMap map)
-        {
-            this.points = points;
-            this.formation = formation;
-            spacing = formation.Spacing;
-            distances = new float[points.Length];
-            for (int index = 1; index < points.Length; index++)
-                distances[index] = distances[index - 1] + math.distance(points[index - 1], points[index]);
+	private const float ArrivalTolerance = 0.0001f;
 
-            float forwardLimit = FindMarchLimit(0, 1, formation, map);
-            float backwardLimit = FindMarchLimit(Length, -1, formation, map);
-            requiresPassage = forwardLimit < backwardLimit;
-            if (!requiresPassage)
-                phase = Phase.Departure;
+	private readonly float2[] points;
 
-            approachEnd = math.max(0, forwardLimit - 2f);
-            departureStart = math.min(Length, backwardLimit + 2f);
-            float middle = (approachEnd + departureStart) * 0.5f;
-            entrance = FindMergePoint(approachEnd, middle, 1, formation, map);
-            exit = FindMergePoint(departureStart, middle, -1, formation, map);
+	private readonly float[] distances;
 
-            progress = new float[formation.MemberCount];
-            planned = new float[formation.MemberCount];
-            predecessor = new int[formation.MemberCount];
-            rank = new int[formation.MemberCount];
-            exitSlots = new int[formation.MemberCount];
-            Array.Fill(progress, -1f);
-            Array.Fill(planned, -1f);
-            var order = new (float Distance, int Member)[formation.MemberCount];
-            var exitOrder = new (float NegDistance, int Member)[formation.MemberCount];
-            float2 ingress = PointAt(entrance) - PointAt(approachEnd);
-            float2 egress = PointAt(exit) - PointAt(departureStart);
-            for (int member = 0; member < order.Length; member++)
-            {
-                order[member] = (math.distancesq(formation.OffsetAt(member), ingress), member);
-                exitOrder[member] = (-math.distancesq(formation.OffsetAt(member), egress), member);
-            }
-            Array.Sort(order);
-            Array.Sort(exitOrder);
-            for (int index = 0; index < order.Length; index++)
-            {
-                predecessor[order[index].Member] = index == 0 ? -1 : order[index - 1].Member;
-                rank[order[index].Member] = index;
-                exitSlots[order[index].Member] = exitOrder[index].Member;
-            }
-        }
+	private readonly float[] progress;
 
-        private float Length => distances[distances.Length - 1];
-        public bool IsComplete => phase == Phase.Complete;
-        public bool RequiresPassage => requiresPassage;
-        public bool IsInFormation => phase != Phase.Passage;
-        public bool IsDeparting => phase == Phase.Departure && requiresPassage;
-        public bool IsAtMarchLimit => march == (phase == Phase.Approach ? approachEnd : Length);
-        public float2 Center => PointAt(march);
-        public ReadOnlySpan<float2> Points => points;
-        public FormationSlot ReformedSlot(FormationSlot slot)
-        {
-            int member = exitSlots[slot.Member];
-            return new FormationSlot(slot.Squad, formation.OffsetAt(member), member);
-        }
+	private readonly float[] planned;
 
-        public float2 LookAhead(float distance)
-        {
-            float end = phase == Phase.Approach ? approachEnd : Length;
-            return PointAt(math.min(end, Forward(march, distance)));
-        }
+	private readonly int[] predecessor;
 
-        public bool IntersectsRemainingCorridor(float2 min, float2 max)
-        {
-            float2 start = Center;
-            for (int segment = march < Length ? SegmentEnd(march) : points.Length;
-                segment < points.Length;
-                segment++)
-            {
-                float2 end = points[segment];
-                if (BattlefieldMap.IntersectsBox(start, end - start, min, max))
-                    return true;
-                start = end;
-            }
-            return math.all(start >= min & start <= max);
-        }
+	private readonly int[] rank;
 
-        public void Advance(float maxTravel, bool formationReady, bool flexible, bool canEnter = true)
-        {
-            if (!formationReady && (!flexible || IsAtMarchLimit))
-                return;
+	private readonly int[] exitSlots;
 
-            if (phase == Phase.Approach)
-            {
-                if (march < approachEnd)
-                    march = math.min(approachEnd, Forward(march, maxTravel));
-                else if (canEnter)
-                    phase = Phase.Passage;
-            }
-            else if (phase == Phase.Departure)
-            {
-                if (march == Length)
-                    phase = Phase.Complete;
-                else
-                    march = Forward(march, maxTravel);
-            }
-        }
+	private readonly SquadSpawn formation;
 
-        public float2 Target(int member, float2 offset, float maxTravel)
-        {
-            if (IsInFormation)
-                return Center + offset;
+	private readonly float spacing;
 
-            float distance = progress[member];
-            planned[member] = distance;
-            if (distance < 0)
-            {
-                int previous = predecessor[member];
-                int placesBack = rank[member] - entered;
-                float2 mergePoint = PointAt(entrance);
-                if (placesBack == 0 && (previous < 0 || progress[previous] >= math.min(entrance + spacing, exit)))
-                {
-                    planned[member] = entrance;
-                    return mergePoint;
-                }
+	private readonly float approachEnd;
 
-                float2 slot = PointAt(approachEnd) + offset;
-                if (placesBack > 2)
-                    return slot;
+	private readonly float departureStart;
 
-                // Let the next few members stage before the merge point without entering the lane.
-                return MoveTowards(mergePoint, slot, (placesBack + 1) * spacing);
-            }
+	private readonly float entrance;
 
-            if (distance < exit)
-            {
-                int previous = predecessor[member];
-                float limit = previous < 0 || progress[previous] >= exit ? exit : progress[previous] - spacing;
-                // Keep pursuing the same waypoint if ORCA shortened the previous step.
-                if (planned[member] <= distance)
-                    planned[member] = math.clamp(Forward(distance, maxTravel), distance, math.max(distance, limit));
-                return PointAt(planned[member]);
-            }
+	private readonly float exit;
 
-            planned[member] = float.PositiveInfinity;
-            return PointAt(departureStart) + formation.OffsetAt(exitSlots[member]);
-        }
+	private readonly bool requiresPassage;
 
-        public void CommitMember(int member, float2 position, float2 target)
-        {
-            if (phase != Phase.Passage || planned[member] == progress[member])
-                return;
+	private float march;
 
-            float reached = planned[member];
-            if (math.distancesq(position, target) > ArrivalTolerance * ArrivalTolerance)
-            {
-                if (!math.isfinite(reached) || reached < 0)
-                    return;
-                reached = ReachedLaneDistance(position, reached);
-                if (reached < planned[member])
-                    return;
-            }
-            if (progress[member] < 0)
-                entered++;
-            if (progress[member] < exit && reached >= exit)
-                cleared++;
-            progress[member] = reached;
-        }
+	private Phase phase;
 
-        private float ReachedLaneDistance(float2 position, float distance)
-        {
-            if (distance >= Length)
-                return -1;
+	private int cleared;
 
-            int next = SegmentEnd(distance);
-            float2 start = PointAt(distance);
-            float2 tangent = math.normalizesafe(points[next] - start);
-            float offset = math.dot(position - start, tangent);
-            if (offset < 0 || math.distancesq(position, start + offset * tangent) >
-                BattlefieldMap.UnitRadius * BattlefieldMap.UnitRadius)
-                return -1;
+	private int entered;
 
-            return math.min(math.min(exit, distances[next]), distance + offset);
-        }
+	private float Length => distances[distances.Length - 1];
 
-        public bool FinishTick()
-        {
-            if (phase == Phase.Passage && cleared == progress.Length)
-            {
-                phase = Phase.Departure;
-                march = departureStart;
-                return true;
-            }
-            return false;
-        }
+	public bool IsComplete => phase == Phase.Complete;
 
-        private float FindMarchLimit(float start, int direction, SquadSpawn formation, BattlefieldMap map)
-        {
-            float distance = start;
-            while (true)
-            {
-                float next = direction > 0 ? Forward(distance, SampleStep) : Backward(distance, SampleStep);
-                if (next == distance || !CanMoveFormation(PointAt(distance), PointAt(next), formation, map))
-                    return distance;
+	public bool RequiresPassage => requiresPassage;
 
-                distance = next;
-            }
-        }
+	public bool IsInFormation => phase != Phase.Passage;
 
-        private float FindMergePoint(float start, float middle, int direction, SquadSpawn formation, BattlefieldMap map)
-        {
-            float distance = start;
-            float2 formationCenter = PointAt(start);
-            while (distance != middle)
-            {
-                float next = direction > 0 ? math.min(middle, distance + SampleStep) : math.max(middle, distance - SampleStep);
-                float2 target = PointAt(next);
-                for (int member = 0; member < formation.MemberCount; member++)
-                {
-                    if (!map.CanTraverse(formationCenter + formation.OffsetAt(member), target))
-                        return distance;
-                }
+	public bool IsDeparting
+	{
+		get
+		{
+			if (phase == Phase.Departure)
+			{
+				return requiresPassage;
+			}
+			return false;
+		}
+	}
 
-                distance = next;
-            }
-            return distance;
-        }
+	public bool IsAtMarchLimit => march == ((phase == Phase.Approach) ? approachEnd : Length);
 
-        private static bool CanMoveFormation(float2 from, float2 to, SquadSpawn formation, BattlefieldMap map)
-        {
-            for (int member = 0; member < formation.MemberCount; member++)
-            {
-                float2 offset = formation.OffsetAt(member);
-                if (!map.CanTraverse(from + offset, to + offset))
-                    return false;
-            }
-            return true;
-        }
+	public float2 Center => PointAt(march);
 
-        private float Forward(float distance, float step)
-        {
-            if (distance >= Length)
-                return Length;
-            return math.min(distances[SegmentEnd(distance)], distance + step);
-        }
+	public ReadOnlySpan<float2> Points => points;
 
-        private float Backward(float distance, float step)
-        {
-            if (distance <= 0)
-                return 0;
-            int index = Array.BinarySearch(distances, distance);
-            int previous = index >= 0 ? index - 1 : ~index - 1;
-            return math.max(distances[previous], distance - step);
-        }
+	public SquadPassage(float2[] points, SquadSpawn formation, BattlefieldMap map)
+	{
+		this.points = points;
+		this.formation = formation;
+		spacing = formation.Spacing;
+		distances = new float[points.Length];
+		for (int i = 1; i < points.Length; i++)
+		{
+			distances[i] = distances[i - 1] + math.distance(points[i - 1], points[i]);
+		}
+		float num = FindMarchLimit(0f, 1, formation, map);
+		float num2 = FindMarchLimit(Length, -1, formation, map);
+		requiresPassage = num < num2;
+		if (!requiresPassage)
+		{
+			phase = Phase.Departure;
+		}
+		approachEnd = math.max(0f, num - 2f);
+		departureStart = math.min(Length, num2 + 2f);
+		float middle = (approachEnd + departureStart) * 0.5f;
+		entrance = FindMergePoint(approachEnd, middle, 1, formation, map);
+		exit = FindMergePoint(departureStart, middle, -1, formation, map);
+		progress = new float[formation.MemberCount];
+		planned = new float[formation.MemberCount];
+		predecessor = new int[formation.MemberCount];
+		rank = new int[formation.MemberCount];
+		exitSlots = new int[formation.MemberCount];
+		Array.Fill(progress, -1f);
+		Array.Fill(planned, -1f);
+		(float, int)[] array = new(float, int)[formation.MemberCount];
+		(float, int)[] array2 = new(float, int)[formation.MemberCount];
+		float2 y = PointAt(entrance) - PointAt(approachEnd);
+		float2 y2 = PointAt(exit) - PointAt(departureStart);
+		for (int j = 0; j < array.Length; j++)
+		{
+			array[j] = (math.distancesq(formation.OffsetAt(j), y), j);
+			array2[j] = (0f - math.distancesq(formation.OffsetAt(j), y2), j);
+		}
+		Array.Sort(array);
+		Array.Sort(array2);
+		for (int k = 0; k < array.Length; k++)
+		{
+			predecessor[array[k].Item2] = ((k == 0) ? (-1) : array[k - 1].Item2);
+			rank[array[k].Item2] = k;
+			exitSlots[array[k].Item2] = array2[k].Item2;
+		}
+	}
 
-        private int SegmentEnd(float distance)
-        {
-            int index = Array.BinarySearch(distances, distance);
-            return index < 0 ? ~index : index + 1;
-        }
+	public FormationSlot ReformedSlot(FormationSlot slot)
+	{
+		int num = exitSlots[slot.Member];
+		return new FormationSlot(slot.Squad, formation.OffsetAt(num), num);
+	}
 
-        private float2 PointAt(float distance)
-        {
-            if (distance >= Length)
-                return points[points.Length - 1];
+	public float2 LookAhead(float distance)
+	{
+		float x = ((phase == Phase.Approach) ? approachEnd : Length);
+		return PointAt(math.min(x, Forward(march, distance)));
+	}
 
-            int end = SegmentEnd(distance);
-            float fraction = (distance - distances[end - 1]) / (distances[end] - distances[end - 1]);
-            return math.lerp(points[end - 1], points[end], fraction);
-        }
+	public bool IntersectsRemainingCorridor(float2 min, float2 max)
+	{
+		float2 @float = Center;
+		for (int i = ((march < Length) ? SegmentEnd(march) : points.Length); i < points.Length; i++)
+		{
+			float2 float2 = points[i];
+			if (BattlefieldMap.IntersectsBox(@float, float2 - @float, min, max))
+			{
+				return true;
+			}
+			@float = float2;
+		}
+		return math.all((@float >= min) & (@float <= max));
+	}
 
-        internal static float2 MoveTowards(float2 from, float2 to, float limit)
-        {
-            float2 delta = to - from;
-            float distance = math.length(delta);
-            return distance > limit ? from + delta / distance * limit : to;
-        }
-    }
+	public void Advance(float maxTravel, bool formationReady, bool flexible, bool canEnter = true)
+	{
+		if (!formationReady && (!flexible || IsAtMarchLimit))
+		{
+			return;
+		}
+		if (phase == Phase.Approach)
+		{
+			if (march < approachEnd)
+			{
+				march = math.min(approachEnd, Forward(march, maxTravel));
+			}
+			else if (canEnter)
+			{
+				phase = Phase.Passage;
+			}
+		}
+		else if (phase == Phase.Departure)
+		{
+			if (march == Length)
+			{
+				phase = Phase.Complete;
+			}
+			else
+			{
+				march = Forward(march, maxTravel);
+			}
+		}
+	}
+
+	public float2 Target(int member, float2 offset, float maxTravel)
+	{
+		if (IsInFormation)
+		{
+			return Center + offset;
+		}
+		float num = progress[member];
+		planned[member] = num;
+		if (num < 0f)
+		{
+			int num2 = predecessor[member];
+			int num3 = rank[member] - entered;
+			float2 @float = PointAt(entrance);
+			if (num3 == 0 && (num2 < 0 || progress[num2] >= math.min(entrance + spacing, exit)))
+			{
+				planned[member] = entrance;
+				return @float;
+			}
+			float2 float2 = PointAt(approachEnd) + offset;
+			if (num3 > 2)
+			{
+				return float2;
+			}
+			return MoveTowards(@float, float2, (float)(num3 + 1) * spacing);
+		}
+		if (num < exit)
+		{
+			int num4 = predecessor[member];
+			float y = ((num4 < 0 || progress[num4] >= exit) ? exit : (progress[num4] - spacing));
+			if (planned[member] <= num)
+			{
+				planned[member] = math.clamp(Forward(num, maxTravel), num, math.max(num, y));
+			}
+			return PointAt(planned[member]);
+		}
+		planned[member] = float.PositiveInfinity;
+		return PointAt(departureStart) + formation.OffsetAt(exitSlots[member]);
+	}
+
+	public void CommitMember(int member, float2 position, float2 target)
+	{
+		if (phase != Phase.Passage || planned[member] == progress[member])
+		{
+			return;
+		}
+		float num = planned[member];
+		if (math.distancesq(position, target) > 9.999999E-09f)
+		{
+			if (!math.isfinite(num) || num < 0f)
+			{
+				return;
+			}
+			num = ReachedLaneDistance(position, num);
+			if (num < planned[member])
+			{
+				return;
+			}
+		}
+		if (progress[member] < 0f)
+		{
+			entered++;
+		}
+		if (progress[member] < exit && num >= exit)
+		{
+			cleared++;
+		}
+		progress[member] = num;
+	}
+
+	private float ReachedLaneDistance(float2 position, float distance)
+	{
+		if (distance >= Length)
+		{
+			return -1f;
+		}
+		int num = SegmentEnd(distance);
+		float2 @float = PointAt(distance);
+		float2 float2 = math.normalizesafe(points[num] - @float);
+		float num2 = math.dot(position - @float, float2);
+		if (num2 < 0f || math.distancesq(position, @float + num2 * float2) > 0.16000001f)
+		{
+			return -1f;
+		}
+		return math.min(math.min(exit, distances[num]), distance + num2);
+	}
+
+	public bool FinishTick()
+	{
+		if (phase == Phase.Passage && cleared == progress.Length)
+		{
+			phase = Phase.Departure;
+			march = departureStart;
+			return true;
+		}
+		return false;
+	}
+
+	private float FindMarchLimit(float start, int direction, SquadSpawn formation, BattlefieldMap map)
+	{
+		float num = start;
+		while (true)
+		{
+			float num2 = ((direction > 0) ? Forward(num, 0.25f) : Backward(num, 0.25f));
+			if (num2 == num || !CanMoveFormation(PointAt(num), PointAt(num2), formation, map))
+			{
+				break;
+			}
+			num = num2;
+		}
+		return num;
+	}
+
+	private float FindMergePoint(float start, float middle, int direction, SquadSpawn formation, BattlefieldMap map)
+	{
+		float num = start;
+		float2 @float = PointAt(start);
+		while (num != middle)
+		{
+			float num2 = ((direction > 0) ? math.min(middle, num + 0.25f) : math.max(middle, num - 0.25f));
+			float2 to = PointAt(num2);
+			for (int i = 0; i < formation.MemberCount; i++)
+			{
+				if (!map.CanTraverse(@float + formation.OffsetAt(i), to))
+				{
+					return num;
+				}
+			}
+			num = num2;
+		}
+		return num;
+	}
+
+	private static bool CanMoveFormation(float2 from, float2 to, SquadSpawn formation, BattlefieldMap map)
+	{
+		for (int i = 0; i < formation.MemberCount; i++)
+		{
+			float2 @float = formation.OffsetAt(i);
+			if (!map.CanTraverse(from + @float, to + @float))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private float Forward(float distance, float step)
+	{
+		if (distance >= Length)
+		{
+			return Length;
+		}
+		return math.min(distances[SegmentEnd(distance)], distance + step);
+	}
+
+	private float Backward(float distance, float step)
+	{
+		if (distance <= 0f)
+		{
+			return 0f;
+		}
+		int num = Array.BinarySearch(distances, distance);
+		int num2 = ((num >= 0) ? (num - 1) : (~num - 1));
+		return math.max(distances[num2], distance - step);
+	}
+
+	private int SegmentEnd(float distance)
+	{
+		int num = Array.BinarySearch(distances, distance);
+		if (num >= 0)
+		{
+			return num + 1;
+		}
+		return ~num;
+	}
+
+	private float2 PointAt(float distance)
+	{
+		if (distance >= Length)
+		{
+			return points[points.Length - 1];
+		}
+		int num = SegmentEnd(distance);
+		float t = (distance - distances[num - 1]) / (distances[num] - distances[num - 1]);
+		return math.lerp(points[num - 1], points[num], t);
+	}
+
+	internal static float2 MoveTowards(float2 from, float2 to, float limit)
+	{
+		float2 @float = to - from;
+		float num = math.length(@float);
+		if (!(num > limit))
+		{
+			return to;
+		}
+		return from + @float / num * limit;
+	}
+}
 }

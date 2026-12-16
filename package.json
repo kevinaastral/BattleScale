@@ -9,6 +9,7 @@
     "name": "Kevin Astral"
   },
   "dependencies": {
+    "com.unity.burst": "1.8.30",
     "com.unity.collections": "6.5.0",
     "com.unity.mathematics": "1.4.0"
   },

@@ -91,6 +91,7 @@ namespace BattleScale.UnityHost
         private bool measureRenderCpuTime;
         private int nextAttackTrail;
         private bool recording;
+        private bool externalCapture;
         private string recordingDirectory;
         private float recordingEnd;
         private float recordingQuitAt;
@@ -118,6 +119,9 @@ namespace BattleScale.UnityHost
         private bool showMinimap = true;
         private int lastLowDetailUnits;
         private float lastFrameMilliseconds;
+        private float smoothedFrameMilliseconds = 16f;
+        private float frameTimeAccumulator;
+        private int frameTimeSamples;
         private GUIStyle performanceTitleStyle;
         private GUIStyle performanceMetricsStyle;
         private GUIStyle performanceDetailStyle;
@@ -179,13 +183,23 @@ namespace BattleScale.UnityHost
 
             recordingDirectory = CommandArgument(args, "-recordFrames") ??
                 System.IO.Path.Combine(System.Environment.CurrentDirectory, "Builds", "BattleScale-frames");
-            System.IO.Directory.CreateDirectory(recordingDirectory);
+            externalCapture = System.Array.IndexOf(args, "-recordExternal") >= 0;
+            if (!externalCapture)
+                System.IO.Directory.CreateDirectory(recordingDirectory);
             StartBattleDemo();
             recording = true;
             skipRecordingStartTick = true;
             recordingEnd = Time.unscaledTime + float.Parse(CommandArgument(args, "-recordSeconds") ?? "10");
             recordingSpeed = Mathf.Max(1f, float.Parse(CommandArgument(args, "-recordSpeed") ?? "1"));
-            Application.targetFrameRate = 60;
+            if (externalCapture)
+            {
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = -1;
+            }
+            else
+            {
+                Application.targetFrameRate = 60;
+            }
             Application.runInBackground = true;
         }
 
@@ -222,7 +236,7 @@ namespace BattleScale.UnityHost
                     new BattlefieldWall(new float2(-2, -38), new float2(2, 2)),
                     new BattlefieldWall(new float2(-2, 5), new float2(2, 38)));
             simulation?.Dispose();
-            simulation = new BattleSimulation(squads, map, MotionBackend.Jobs);
+            simulation = new BattleSimulation(squads, map);
             if (battleDemo)
                 simulation.StartBattle();
         }
@@ -284,7 +298,16 @@ namespace BattleScale.UnityHost
 
             var keyboard = Keyboard.current;
             var mouse = Mouse.current;
-            lastFrameMilliseconds = Time.unscaledDeltaTime * 1000f;
+            float frameMilliseconds = Time.unscaledDeltaTime * 1000f;
+            lastFrameMilliseconds = frameMilliseconds;
+            frameTimeAccumulator += Mathf.Min(frameMilliseconds, 100f);
+            frameTimeSamples++;
+            if (frameTimeAccumulator >= 100f || frameTimeSamples >= 15)
+            {
+                smoothedFrameMilliseconds = frameTimeAccumulator / frameTimeSamples;
+                frameTimeAccumulator = 0f;
+                frameTimeSamples = 0;
+            }
             UpdateCameraControls(mouse, keyboard);
             if (keyboard != null && keyboard.f2Key.wasPressedThisFrame)
                 settingsOpen = !settingsOpen;
@@ -325,7 +348,7 @@ namespace BattleScale.UnityHost
         internal void BeginRenderedBenchmark(SquadSpawn[] spawns, BattlefieldMap benchmarkMap, bool measureCpuTime)
         {
             simulation?.Dispose();
-            simulation = new BattleSimulation(spawns, benchmarkMap, MotionBackend.Jobs);
+            simulation = new BattleSimulation(spawns, benchmarkMap);
             map = benchmarkMap;
             elapsed = 0;
             renderedInterpolationAlpha = 0;
@@ -1047,7 +1070,7 @@ namespace BattleScale.UnityHost
 
         private void CaptureFrame()
         {
-            if (!recording || Time.unscaledTime < nextCapture)
+            if (!recording || externalCapture || Time.unscaledTime < nextCapture)
                 return;
 
             string path = System.IO.Path.Combine(recordingDirectory, $"frame_{recordedFrames++:D5}.png");
@@ -1133,8 +1156,7 @@ namespace BattleScale.UnityHost
 
         private void DrawPerformanceHud(BattleFrame frame)
         {
-            float fps = lastFrameMilliseconds > 0 ? 1000f / lastFrameMilliseconds : 0;
-            int searches = (simulation as BattleSimulation)?.TargetSearchesLastStep ?? 0;
+            float fps = smoothedFrameMilliseconds > 0 ? 1000f / smoothedFrameMilliseconds : 0;
             if (performanceTitleStyle == null)
             {
                 performanceTitleStyle = new GUIStyle(GUI.skin.label);
@@ -1151,16 +1173,16 @@ namespace BattleScale.UnityHost
             }
 
             GUI.Label(new Rect(18, 7, Screen.width - 36, 31),
-                $"BATTLESCALE  |  {frame.Positions.Length:N0} ACTIVE UNITS  |  {fps:F1} FPS  ·  {lastFrameMilliseconds:F1} ms / frame",
+                $"BATTLESCALE  |  {frame.Positions.Length:N0} ACTIVE UNITS  |  {fps:F1} FPS  ·  {smoothedFrameMilliseconds:F1} ms / frame",
                 performanceTitleStyle);
             GUI.Label(new Rect(18, 40, Screen.width - 36, 25),
                 $"Tick {frame.StepMilliseconds:F2} ms   ·   Tick {frame.Tick:N0}   ·   Red alive {frame.GetLivingCount(0):N0}   ·   Blue alive {frame.GetLivingCount(1):N0}",
                 performanceMetricsStyle);
             GUI.Label(new Rect(18, 67, Screen.width - 36, 21),
-                $"Grid {frame.GridBuildMilliseconds:F2} ms   ·   {frame.CandidatesExamined:N0} spatial candidates   ·   {searches:N0} target searches   ·   {frame.Attacks.Length:N0} attacks / tick",
+                $"Grid {frame.GridBuildMilliseconds:F2} ms   ·   {frame.CandidatesExamined:N0} spatial candidates   ·   {frame.Attacks.Length:N0} attacks / tick",
                 performanceDetailStyle);
             GUI.Label(new Rect(18, 89, Screen.width - 36, 21),
-                "Active optimizations: Jobs-parallel ORCA  ·  uniform-grid spatial queries  ·  swept collision checks  ·  instanced meshes with distance LOD",
+                "Active optimizations: Burst-parallel ORCA and targeting  ·  enemy-team spatial grid  ·  swept conflict closure  ·  instanced meshes with distance LOD",
                 performanceDetailStyle);
         }
 

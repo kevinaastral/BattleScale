@@ -27,7 +27,7 @@ Pass these arguments to the built Player to record a sped-up battle. Every `-rec
 BattleScale.exe -recordBattle -recordSpeed 4 -recordSeconds 30 -recordFrames "C:\BattleScale\recorded-frames"
 ```
 
-Frames are saved as numbered PNG files at up to 30 captures per second. The Player exits shortly after the requested recording duration.
+Frames are saved as numbered PNG files at up to 30 captures per second. The Player exits shortly after the requested recording duration. Pass `-recordExternal` to disable in-game screenshot capture and leave the frame rate uncapped for external window capture.
 
 The host reads and displays simulation frames; all movement, avoidance, collision, and combat rules remain in the package's `BattleScale.Simulation` assembly. The sample benchmark uses the same `BattleSimulation.Step()` entry point.
 

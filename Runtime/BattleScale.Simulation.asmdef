@@ -1,5 +1,5 @@
 {
     "name": "BattleScale.Simulation",
-    "references": ["Unity.Collections", "Unity.Mathematics"],
+    "references": ["Unity.Burst", "Unity.Collections", "Unity.Mathematics"],
     "autoReferenced": true
 }

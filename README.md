@@ -1,8 +1,8 @@
 # BattleScale
 
-![BattleScale oblique 3D battle from the opening formations to the result](Documentation~/media/BattleScale-battle-demo.gif)
+![BattleScale 10,000-unit 3D battle showing live frame rate, unit counts, and combat](Documentation~/media/BattleScale-battle-demo.gif)
 
-The GIF above is a short, accelerated view of the complete battle (13.28 seconds). The captioned project overview below runs for 85.48 seconds, slows the full battle for inspection, and adds feature and performance evidence cards.
+The GIF above is a 16.1-second accelerated view of the 10,000-unit battle, showing the live HUD frame rate, frame time, and Tick timing. The captioned project overview below runs for 85.48 seconds, slows the full battle for inspection, and adds feature and performance evidence cards.
 
 ### Captioned project overview
 
@@ -81,7 +81,7 @@ Open `Assets/Samples/BattleScale/<package-version>/Battlefield Demo/Scenes/Battl
 - Infantry, archer, and Guardian combat with range, cooldowns, direct armor mitigation, same-tick damage, casualty removal, and a battle outcome.
 - A visible Tick order, a narrow public substitution boundary, Edit Mode regression coverage, and archived benchmark data.
 
-BattleScale has progressed beyond its first M0–M3 package delivery through M9 combat, performance, and presentation work. The [roadmap](Documentation~/project-roadmap.md) separates completed evidence from remaining work, including the deferred GameObject-versus-instancing comparison and the separate Windows release publication. This README includes both a 13.28-second full-battle GIF and an 85.48-second captioned project overview. The 10,000-unit fixed-control result remains a movement-only measurement with rendering and combat disabled; its archived Tick P95 is 55.17 ms, above the 50 ms budget for 20 Hz. Other workload results use their own configurations and are not interchangeable with that control.
+BattleScale has progressed beyond its first M0–M3 package delivery through M9 combat, performance, and presentation work. The [roadmap](Documentation~/project-roadmap.md) separates completed evidence from remaining work, including the deferred GameObject-versus-instancing comparison and the separate Windows release publication. This README includes both a 16.1-second 10,000-unit battle GIF and an 85.48-second captioned project overview. The 10,000-unit fixed-control result remains a movement-only measurement with rendering and combat disabled; its archived Tick P95 is 55.17 ms, above the 50 ms budget for 20 Hz. Other workload results use their own configurations and are not interchangeable with that control.
 
 ## Tests and measurements
 

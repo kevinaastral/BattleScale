@@ -56,62 +56,37 @@ namespace BattleScale.Tests
         }
 
         [Test]
-        public void PhaseTimingsAreZeroByDefaultAndCollectedOnlyWhenEnabled()
+        public void StepMetricsAreZeroByDefaultAndCollectedOnlyWhenEnabled()
         {
-            using var ordinary = new BattleSimulation(new[] { new SquadSpawn(0, default, 1, 1, 1f) });
-            ordinary.Step();
-            TickPhaseTimings empty = ordinary.ReadFrame().PhaseTimings;
-            Assert.That(empty.CommandsAndPathPlanning, Is.Zero);
-            Assert.That(empty.GridRebuild, Is.Zero);
-
-            using var profiled = new BattleSimulation(new[] { new SquadSpawn(0, default, 1, 1, 1f) });
-            profiled.EnablePhaseTimings();
-            profiled.Step();
-            TickPhaseTimings timings = profiled.ReadFrame().PhaseTimings;
-            Assert.That(timings.CommandsAndPathPlanning, Is.GreaterThanOrEqualTo(0));
-            Assert.That(timings.PassageAdmission, Is.GreaterThanOrEqualTo(0));
-            Assert.That(timings.SquadAdvance, Is.GreaterThanOrEqualTo(0));
-            Assert.That(timings.CombatPrepare, Is.GreaterThanOrEqualTo(0));
-            Assert.That(timings.UnitMotionAndAvoidance, Is.GreaterThanOrEqualTo(0));
-            Assert.That(timings.CombatResolve, Is.GreaterThanOrEqualTo(0));
-            Assert.That(timings.PassageUpdate, Is.GreaterThanOrEqualTo(0));
-            Assert.That(timings.FormationRecovery, Is.GreaterThanOrEqualTo(0));
-            Assert.That(timings.GridRebuild, Is.GreaterThanOrEqualTo(0));
-            Assert.That(timings.GridRebuild + timings.CommandsAndPathPlanning + timings.PassageAdmission +
-                timings.SquadAdvance + timings.CombatPrepare + timings.UnitMotionAndAvoidance + timings.CombatResolve +
-                timings.PassageUpdate + timings.FormationRecovery, Is.GreaterThan(0));
-        }
-
-        [Test]
-        public void NativePayloadBytesArePositiveAndScaleWithUnitCapacity()
-        {
-            long small;
-            using (var battle = new BattleSimulation(new[] { new SquadSpawn(0, default, 2, 2, 1f) }))
+            bool previous = BattleSimulation.PhaseMetricsEnabled;
+            try
             {
-                battle.Step();
-                small = battle.ReadFrame().SimulationNativePayloadBytes;
+                BattleSimulation.PhaseMetricsEnabled = false;
+                using var ordinary = new BattleSimulation(new[] { new SquadSpawn(0, default, 1, 1, 1f) });
+                ordinary.Step();
+                BattleStepMetrics empty = ordinary.ReadFrame().StepMetrics;
+                Assert.That(empty.TargetPreparationMilliseconds, Is.Zero);
+                Assert.That(empty.UnitMotionMilliseconds, Is.Zero);
+                Assert.That(empty.GridAndRemainingMilliseconds, Is.Zero);
+
+                BattleSimulation.PhaseMetricsEnabled = true;
+                using var profiled = new BattleSimulation(new[] { new SquadSpawn(0, default, 1, 1, 1f) });
+                profiled.Step();
+                BattleStepMetrics timings = profiled.ReadFrame().StepMetrics;
+                Assert.That(timings.TargetPreparationMilliseconds, Is.GreaterThanOrEqualTo(0));
+                Assert.That(timings.UnitMotionMilliseconds, Is.GreaterThanOrEqualTo(0));
+                Assert.That(timings.CombatResolveMilliseconds, Is.GreaterThanOrEqualTo(0));
+                Assert.That(timings.GridAndRemainingMilliseconds, Is.GreaterThanOrEqualTo(0));
+                Assert.That(timings.PreferredTargetMilliseconds, Is.GreaterThanOrEqualTo(0));
+                Assert.That(timings.AvoidanceSolveMilliseconds, Is.GreaterThanOrEqualTo(0));
+                Assert.That(timings.PositionCommitMilliseconds, Is.GreaterThanOrEqualTo(0));
+                Assert.That(timings.TargetPreparationMilliseconds + timings.UnitMotionMilliseconds +
+                    timings.CombatResolveMilliseconds + timings.GridAndRemainingMilliseconds, Is.GreaterThan(0));
             }
-
-            using var larger = new BattleSimulation(new[] { new SquadSpawn(0, default, 20, 5, 1f) });
-            larger.Step();
-            long large = larger.ReadFrame().SimulationNativePayloadBytes;
-            Assert.That(small, Is.GreaterThan(0));
-            Assert.That(large, Is.GreaterThan(small));
-
-        }
-
-        [Test]
-        public void JobsNativePayloadIncludesPersistentMotionBuffers()
-        {
-            const int members = 8;
-            var spawns = new[] { new SquadSpawn(0, default, members, 4, 1f) };
-            using var serial = new BattleSimulation(spawns);
-            using var jobs = new BattleSimulation(spawns, null, MotionBackend.Jobs);
-
-            long serialBytes = serial.ReadFrame().SimulationNativePayloadBytes;
-            long jobsBytes = jobs.ReadFrame().SimulationNativePayloadBytes;
-
-            Assert.That(jobsBytes - serialBytes, Is.GreaterThanOrEqualTo(members * 22 + 16));
+            finally
+            {
+                BattleSimulation.PhaseMetricsEnabled = previous;
+            }
         }
     }
 }

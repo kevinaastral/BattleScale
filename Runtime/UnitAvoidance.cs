@@ -1,350 +1,963 @@
 using System;
 using System.Diagnostics;
+using Unity.Burst;
 using Unity.Collections;
-using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Mathematics;
 
 namespace BattleScale.Simulation
 {
-    internal sealed class UnitAvoidance : IDisposable
-    {
-        private const float Diameter = 2 * BattlefieldMap.UnitRadius;
-        private const float OrcaDiameter = Diameter + 0.001f;
-        private const float Horizon = 6f;
-        private const int MaxNeighbors = 16;
-        // The Jobs kernel uses FixedList512Bytes for wall and agent constraints.
-        // Leave headroom for its length field and avoid overflow on valid wall-heavy maps.
-        private const int MaxJobWalls = 20;
+internal sealed class UnitAvoidance : IDisposable
+{
+	private struct ChooseMetrics
+	{
+		public long CandidatesExamined;
 
-        private readonly float maxTravel;
-        private readonly float2[] preferred;
-        private readonly float2[] chosen;
-        private readonly bool[] blocked;
-        private readonly bool[] marching;
-        private readonly bool[] holding;
-        private readonly int[] stalled;
-        private readonly (int Row, float Distance)[] nearest = new (int, float)[MaxNeighbors];
-        private readonly OrcaVelocity.Plane[] planes;
-        private readonly MotionBackend backend;
-        private NativeArray<float2> jobPreferred;
-        private NativeArray<byte> jobMarching;
-        private NativeArray<byte> jobHolding;
-        private NativeArray<float2> jobChosen;
-        private NativeArray<int> jobCandidates;
-        private NativeArray<BattlefieldWall> jobWalls;
-        private int recoveryStart;
-        public long CandidatesExamined { get; private set; }
-        public double JobScheduleMilliseconds { get; private set; }
-        public double JobCompletionWaitMilliseconds { get; private set; }
-        public long NativePayloadBytes { get; private set; }
+		public long NeighborCandidates;
 
-        public UnitAvoidance(int capacity, float maxTravel, BattlefieldMap map, MotionBackend backend = MotionBackend.Serial)
-        {
-            this.maxTravel = maxTravel;
-            this.backend = backend;
-            preferred = new float2[capacity];
-            chosen = new float2[capacity];
-            blocked = new bool[capacity];
-            marching = new bool[capacity];
-            holding = new bool[capacity];
-            stalled = new int[capacity];
-            planes = new OrcaVelocity.Plane[MaxNeighbors + (map?.Walls.Length ?? 0)];
-            if (backend != MotionBackend.Serial)
-            {
-                try
-                {
-                    jobPreferred = new NativeArray<float2>(capacity, Allocator.Persistent);
-                    jobMarching = new NativeArray<byte>(capacity, Allocator.Persistent);
-                    jobHolding = new NativeArray<byte>(capacity, Allocator.Persistent);
-                    jobChosen = new NativeArray<float2>(capacity, Allocator.Persistent);
-                    jobCandidates = new NativeArray<int>(capacity, Allocator.Persistent);
-                    if (map != null)
-                    {
-                        int wallCount = map.Walls.Length;
-                        jobWalls = new NativeArray<BattlefieldWall>(Math.Max(1, wallCount), Allocator.Persistent);
-                        for (int index = 0; index < wallCount; index++)
-                            jobWalls[index] = map.Walls[index];
-                    }
-                    else
-                    {
-                        jobWalls = new NativeArray<BattlefieldWall>(1, Allocator.Persistent);
-                    }
-                    NativePayloadBytes = (long)jobPreferred.Length * UnsafeUtility.SizeOf<float2>() +
-                        jobMarching.Length * UnsafeUtility.SizeOf<byte>() +
-                        jobHolding.Length * UnsafeUtility.SizeOf<byte>() +
-                        jobChosen.Length * UnsafeUtility.SizeOf<float2>() +
-                        jobCandidates.Length * UnsafeUtility.SizeOf<int>() +
-                        jobWalls.Length * UnsafeUtility.SizeOf<BattlefieldWall>();
-                }
-                catch
-                {
-                    Dispose();
-                    throw;
-                }
-            }
-        }
+		public double ChooseMilliseconds;
 
-        public void ValidateSpawn(NativeArray<float2>.ReadOnly positions, UnitSpatialGrid grid)
-        {
-            for (int row = 0; row < positions.Length; row++)
-            {
-                var nearby = grid.QueryRadius(positions[row], Diameter);
-                while (nearby.MoveNext())
-                {
-                    if (nearby.Current > row && Overlaps((double2)positions[nearby.Current] - positions[row], default))
-                        throw new ArgumentException("The starting formations contain overlapping units.");
-                }
-            }
-        }
+		public double NeighborSearchMilliseconds;
 
-        public void SetPreferred(int row, float2 position, float2 target, FormationMotion motion, BattlefieldMap map)
-        {
-            holding[row] = motion == FormationMotion.Holding ||
-                (motion == FormationMotion.WaitingForPassage && math.distancesq(position, target) <= 0.00000001f);
-            preferred[row] = holding[row] ? default : map == null ? target - position : map.ConstrainMotion(position, target);
-            marching[row] = motion == FormationMotion.Marching;
-            if (backend != MotionBackend.Serial)
-            {
-                jobPreferred[row] = preferred[row];
-                jobHolding[row] = holding[row] ? (byte)1 : (byte)0;
-                jobMarching[row] = marching[row] ? (byte)1 : (byte)0;
-            }
-        }
+		public double OrcaSolveMilliseconds;
 
-        public float2 GetDisplacement(int row) => chosen[row];
+		public OrcaVelocity.SolveMetrics OrcaMetrics;
 
-        public void Solve(NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities,
-            NativeArray<FormationSlot>.ReadOnly formations, UnitSpatialGrid grid, BattlefieldMap map)
-        {
-            CandidatesExamined = 0;
-            JobScheduleMilliseconds = 0;
-            JobCompletionWaitMilliseconds = 0;
-            if (!CanUseJobs(map))
-            {
-                for (int row = 0; row < positions.Length; row++)
-                    chosen[row] = Choose(row, positions, velocities, formations, grid, map);
-            }
-            else
-            {
-                var choice = new UnitMotionChoice
-                {
-                    Positions = positions,
-                    Velocities = velocities,
-                    Formations = formations,
-                    Preferred = jobPreferred.AsReadOnly(),
-                    Marching = jobMarching.AsReadOnly(),
-                    Holding = jobHolding.AsReadOnly(),
-                    Chosen = jobChosen,
-                    CandidateCounts = jobCandidates,
-                    Grid = grid.AsReadOnlyView(),
-                    Map = map == null
-                        ? new BattlefieldMap.ReadOnlyView(default, default, jobWalls.AsReadOnly(), 0)
-                        : map.AsReadOnlyView(jobWalls.AsReadOnly(), map.Walls.Length),
-                    HasMap = map != null,
-                    MaxTravel = maxTravel
-                };
-                long start = Stopwatch.GetTimestamp();
-                JobHandle handle = new UnitMotionChooseJob { Choice = choice }.Schedule(positions.Length, 64);
-                long scheduled = Stopwatch.GetTimestamp();
-                JobScheduleMilliseconds = Elapsed(start, scheduled);
-                handle.Complete();
-                JobCompletionWaitMilliseconds = Elapsed(scheduled, Stopwatch.GetTimestamp());
-                for (int row = 0; row < positions.Length; row++)
-                {
-                    chosen[row] = jobChosen[row];
-                    CandidatesExamined += jobCandidates[row];
-                }
-            }
+		public int ManagedFallback;
+	}
 
-            // Stopping one unit can block another. Recheck until every remaining sweep is clear.
-            while (StopConflictingMoves(positions, grid))
-            {
-                for (int row = 0; row < positions.Length; row++)
-                {
-                    if (blocked[row])
-                        chosen[row] = default;
-                }
-            }
+	private struct ChooseParallelDiagnosticJob : IJobParallelFor
+	{
+		[ReadOnly]
+		public NativeArray<float2>.ReadOnly Positions;
 
-            RecoverStalledMoves(positions, grid, map);
-        }
+		[ReadOnly]
+		public NativeArray<float2>.ReadOnly Velocities;
 
-        private bool CanUseJobs(BattlefieldMap map) => backend == MotionBackend.Jobs &&
-            (map == null ? 0 : map.Walls.Length) <= MaxJobWalls;
+		[ReadOnly]
+		public NativeArray<FormationSlot>.ReadOnly Formations;
 
-        private void RecoverStalledMoves(NativeArray<float2>.ReadOnly positions, UnitSpatialGrid grid, BattlefieldMap map)
-        {
-            for (int offset = 0; offset < positions.Length; offset++)
-            {
-                int row = (recoveryStart + offset) % positions.Length;
-                float2 desired = preferred[row];
-                if (math.lengthsq(desired) < 0.000025f || math.lengthsq(chosen[row]) >= 0.000025f)
-                {
-                    stalled[row] = 0;
-                    continue;
-                }
-                stalled[row] = math.min(stalled[row] + 1, 8);
-                if (stalled[row] < 8)
-                    continue;
+		[ReadOnly]
+		public NativeArray<float2>.ReadOnly Preferred;
 
-                float2 forward = math.normalizesafe(desired);
-                float2 right = new float2(forward.y, -forward.x);
-                float speed = math.min(maxTravel * 0.45f, math.length(desired));
-                // Try forward first, then peel sideways from the blocked line.
-                if (TryRecovery(row, forward * speed, positions, grid, map) ||
-                    TryRecovery(row, math.normalizesafe(forward + right) * speed, positions, grid, map) ||
-                    TryRecovery(row, math.normalizesafe(forward - right) * speed, positions, grid, map) ||
-                    TryRecovery(row, right * speed, positions, grid, map))
-                    continue;
+		[ReadOnly]
+		public NativeArray<bool>.ReadOnly Marching;
 
-                TryRecovery(row, -right * speed, positions, grid, map);
-            }
-            if (positions.Length > 0)
-                recoveryStart = (recoveryStart + 1) % positions.Length;
-        }
+		[ReadOnly]
+		public NativeArray<bool>.ReadOnly Holding;
 
-        private bool TryRecovery(int row, float2 delta, NativeArray<float2>.ReadOnly positions,
-            UnitSpatialGrid grid, BattlefieldMap map)
-        {
-            float2 position = positions[row];
-            float2 destination = position + delta;
-            if (map != null && !map.CanTraverse(position, destination))
-                return false;
+		[WriteOnly]
+		public NativeArray<float2> Chosen;
 
-            var query = grid.QueryRadius(position, Diameter + 2 * maxTravel + 0.0001f);
-            while (query.MoveNext())
-            {
-                int other = query.Current;
-                if (other == row)
-                    continue;
-                double2 start = (double2)positions[other] - position;
-                double2 end = (double2)(positions[other] + chosen[other]) - destination;
-                if (Overlaps(start, end - start))
-                {
-                    CandidatesExamined += query.CandidatesExamined;
-                    return false;
-                }
-            }
+		[WriteOnly]
+		public NativeArray<ChooseMetrics> Metrics;
 
-            CandidatesExamined += query.CandidatesExamined;
-            chosen[row] = delta;
-            return true;
-        }
+		[ReadOnly]
+		public NativeArray<float2>.ReadOnly GridPositions;
 
-        private float2 Choose(int row, NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities,
-            NativeArray<FormationSlot>.ReadOnly formations, UnitSpatialGrid grid, BattlefieldMap map)
-        {
-            if (holding[row])
-                return default;
+		[ReadOnly]
+		public NativeArray<int>.ReadOnly GridStarts;
 
-            float2 position = positions[row];
-            float2 desired = preferred[row];
-            // Sixteen local hits are already the exact nearest sixteen within the full horizon.
-            int count = FindNearest(row, position, positions, grid, Diameter + 3 * maxTravel);
-            if (count < MaxNeighbors)
-                count = FindNearest(row, position, positions, grid, Diameter + 2 * maxTravel * Horizon);
+		[ReadOnly]
+		public NativeArray<int>.ReadOnly GridRows;
 
-            bool steerRight = false;
-            int walls = map?.WriteWallConstraints(position, maxTravel, planes) ?? 0;
-            float2 actual = velocities[row] * BattleSimulation.TickSeconds;
-            for (int index = 0; index < count; index++)
-            {
-                int other = nearest[index].Row;
-                float2 separation = positions[other] - position;
-                bool sameSquad = formations[row].Squad == formations[other].Squad;
-                bool marchingTogether = sameSquad && marching[row] && marching[other];
-                float2 self = marchingTogether ? desired : actual;
-                float2 neighbor = marchingTogether ? preferred[other] : velocities[other] * BattleSimulation.TickSeconds;
-                if (holding[other])
-                    neighbor = default;
-                planes[walls + index] = OrcaVelocity.AgentConstraint(separation, self, neighbor,
-                    OrcaDiameter, Horizon, holding[other] ? 1f : 0.5f);
-                steerRight |= (!sameSquad || !marching[row] || !marching[other]) && math.dot(desired, preferred[other]) < 0 &&
-                    math.dot(desired, separation) > 0 &&
-                    Overlaps(separation, (preferred[other] - desired) * Horizon);
-            }
+		[ReadOnly]
+		public NativeArray<BattlefieldWall>.ReadOnly Walls;
 
-            if (steerRight)
-                desired += math.normalizesafe(new float2(desired.y, -desired.x)) * (maxTravel * 0.25f);
+		public float2 GridOrigin;
 
-            float2 solved = OrcaVelocity.Solve(planes.AsSpan(0, walls + count), desired, maxTravel, walls);
-            return map == null ? solved : map.ConstrainMotion(position, position + solved);
-        }
+		public int2 GridSize;
 
-        private int FindNearest(int row, float2 position, NativeArray<float2>.ReadOnly positions,
-            UnitSpatialGrid grid, float radius)
-        {
-            int count = 0;
-            var nearby = grid.QueryRadius(position, radius);
-            while (nearby.MoveNext())
-            {
-                int other = nearby.Current;
-                if (other == row)
-                    continue;
-                float distance = math.distancesq(positions[other], position);
-                int index = count;
-                while (index > 0 && distance < nearest[index - 1].Distance)
-                    index--;
-                if (index == MaxNeighbors)
-                    continue;
-                count = math.min(count + 1, MaxNeighbors);
-                for (int next = count - 1; next > index; next--)
-                    nearest[next] = nearest[next - 1];
-                nearest[index] = (other, distance);
-            }
-            CandidatesExamined += nearby.CandidatesExamined;
-            return count;
-        }
+		public float GridCellWidth;
 
-        private bool StopConflictingMoves(NativeArray<float2>.ReadOnly positions, UnitSpatialGrid grid)
-        {
-            Array.Clear(blocked, 0, positions.Length);
-            bool stopped = false;
-            for (int row = 0; row < positions.Length; row++)
-            {
-                if (math.lengthsq(chosen[row]) == 0)
-                    continue;
+		public bool HasMap;
 
-                float2 position = positions[row];
-                var nearby = grid.QueryRadius(position, Diameter + 2 * maxTravel + 0.0001f);
-                while (nearby.MoveNext())
-                {
-                    int other = nearby.Current;
-                    if (other == row)
-                        continue;
-                    double2 start = (double2)positions[other] - position;
-                    double2 end = (double2)(positions[other] + chosen[other]) - (position + chosen[row]);
-                    if (!Overlaps(start, end - start))
-                        continue;
+		public float2 MapMin;
 
-                    blocked[row] = blocked[other] = true;
-                    stopped = true;
-                }
-                CandidatesExamined += nearby.CandidatesExamined;
-            }
+		public float2 MapMax;
 
-            return stopped;
-        }
+		public float MaxTravel;
 
-        private static bool Overlaps(double2 offset, double2 relativeMove)
-        {
-            double motion = math.lengthsq(relativeMove);
-            double time = motion > 0 ? math.saturate(-math.dot(offset, relativeMove) / motion) : 0;
-            return math.lengthsq(offset + relativeMove * time) <
-                (double)Diameter * Diameter;
-        }
+		public bool CollectMetrics;
 
-        private static double Elapsed(long start, long end) => (end - start) * (1000d / Stopwatch.Frequency);
+		public void Execute(int row)
+		{
+			long startTime = (CollectMetrics ? Stopwatch.GetTimestamp() : 0);
+			UnitSpatialGridView grid = new UnitSpatialGridView(GridPositions, GridStarts, GridRows, GridOrigin, GridSize, GridCellWidth);
+			BattlefieldMapView map = new BattlefieldMapView(HasMap, MapMin, MapMax, Walls);
+			ChooseMetrics metrics = default(ChooseMetrics);
+			Span<(int, float)> nearest = stackalloc(int, float)[16];
+			Span<OrcaVelocity.Plane> planes = stackalloc OrcaVelocity.Plane[16 + map.WallCount];
+			Chosen[row] = (CollectMetrics ? ChooseCoreDiagnostic(row, Positions, Velocities, Formations, Preferred, Marching, Holding, grid, map, MaxTravel, nearest, planes, ref metrics) : ChooseCore(row, Positions, Velocities, Formations, Preferred, Marching, Holding, grid, map, MaxTravel, nearest, planes, ref metrics));
+			if (CollectMetrics)
+			{
+				metrics.ChooseMilliseconds = ElapsedMilliseconds(startTime);
+			}
+			Metrics[row] = metrics;
+		}
+	}
 
-        public void Dispose()
-        {
-            if (jobWalls.IsCreated) jobWalls.Dispose();
-            if (jobCandidates.IsCreated) jobCandidates.Dispose();
-            if (jobChosen.IsCreated) jobChosen.Dispose();
-            if (jobHolding.IsCreated) jobHolding.Dispose();
-            if (jobMarching.IsCreated) jobMarching.Dispose();
-            if (jobPreferred.IsCreated) jobPreferred.Dispose();
-        }
-    }
+	[BurstCompile(CompileSynchronously = true)]
+	private struct ChooseParallelJob : IJobParallelFor
+	{
+		[ReadOnly]
+		public NativeArray<float2>.ReadOnly Positions;
+
+		[ReadOnly]
+		public NativeArray<float2>.ReadOnly Velocities;
+
+		[ReadOnly]
+		public NativeArray<FormationSlot>.ReadOnly Formations;
+
+		[ReadOnly]
+		public NativeArray<float2>.ReadOnly Preferred;
+
+		[ReadOnly]
+		public NativeArray<bool>.ReadOnly Marching;
+
+		[ReadOnly]
+		public NativeArray<bool>.ReadOnly Holding;
+
+		[WriteOnly]
+		public NativeArray<float2> Chosen;
+
+		[WriteOnly]
+		public NativeArray<ChooseMetrics> Metrics;
+
+		[ReadOnly]
+		public NativeArray<float2>.ReadOnly GridPositions;
+
+		[ReadOnly]
+		public NativeArray<int>.ReadOnly GridStarts;
+
+		[ReadOnly]
+		public NativeArray<int>.ReadOnly GridRows;
+
+		[ReadOnly]
+		public NativeArray<BattlefieldWall>.ReadOnly Walls;
+
+		public float2 GridOrigin;
+
+		public int2 GridSize;
+
+		public float GridCellWidth;
+
+		public bool HasMap;
+
+		public float2 MapMin;
+
+		public float2 MapMax;
+
+		public float MaxTravel;
+
+		public void Execute(int row)
+		{
+			UnitSpatialGridView grid = new UnitSpatialGridView(GridPositions, GridStarts, GridRows, GridOrigin, GridSize, GridCellWidth);
+			BattlefieldMapView map = new BattlefieldMapView(HasMap, MapMin, MapMax, Walls);
+			ChooseMetrics metrics = default(ChooseMetrics);
+			MarkManagedFallback(ref metrics);
+			Span<(int, float)> nearest = stackalloc(int, float)[16];
+			Span<OrcaVelocity.Plane> planes = stackalloc OrcaVelocity.Plane[16 + map.WallCount];
+			Chosen[row] = ChooseCore(row, Positions, Velocities, Formations, Preferred, Marching, Holding, grid, map, MaxTravel, nearest, planes, ref metrics);
+			Metrics[row] = metrics;
+		}
+	}
+
+	[BurstCompile(CompileSynchronously = true)]
+	private struct ConflictScanJob : IJobParallelFor
+	{
+		[ReadOnly]
+		public NativeArray<float2>.ReadOnly Positions;
+
+		[ReadOnly]
+		public NativeArray<float2>.ReadOnly Chosen;
+
+		[WriteOnly]
+		public NativeArray<byte> ConflictFlags;
+
+		[WriteOnly]
+		public NativeArray<byte> ManagedFallback;
+
+		[WriteOnly]
+		public NativeArray<int> CandidateCounts;
+
+		[ReadOnly]
+		public UnitSpatialGridView Grid;
+
+		public float QueryRadius;
+
+		public void Execute(int row)
+		{
+			byte fallback = 0;
+			MarkConflictManagedFallback(ref fallback);
+			ConflictFlags[row] = 0;
+			ManagedFallback[row] = fallback;
+			CandidateCounts[row] = 0;
+			float2 @float = Chosen[row];
+			if (math.lengthsq(@float) == 0f)
+			{
+				return;
+			}
+			float2 float2 = Positions[row];
+			RadiusQuery radiusQuery = Grid.QueryRadius(float2, QueryRadius);
+			while (radiusQuery.MoveNext())
+			{
+				int current = radiusQuery.Current;
+				if (current != row)
+				{
+					double2 @double = (double2)Positions[current] - (double2)float2;
+					double2 double2 = (double2)(Positions[current] + Chosen[current]) - (double2)(float2 + @float);
+					if (Overlaps(@double, double2 - @double))
+					{
+						ConflictFlags[row] = 1;
+					}
+				}
+			}
+			CandidateCounts[row] = radiusQuery.CandidatesExamined;
+		}
+	}
+
+	private const float Diameter = 0.8f;
+
+	private const float OrcaDiameter = 0.801f;
+
+	private const float Horizon = 6f;
+
+	internal const int MaxNeighbors = 16;
+
+	private readonly float maxTravel;
+
+	private NativeArray<float2> preferred;
+
+	private NativeArray<float2> chosen;
+
+	private readonly bool[] blocked;
+
+	private readonly int[] conflictQueue;
+
+	private NativeArray<bool> marching;
+
+	private NativeArray<bool> holding;
+
+	private NativeArray<ChooseMetrics> chooseMetrics;
+
+	private NativeArray<byte> conflictFlags;
+
+	private NativeArray<byte> conflictManagedFallback;
+
+	private NativeArray<int> conflictCandidateCounts;
+
+	private NativeArray<BattlefieldWall> jobWalls;
+
+	private readonly int[] stalled;
+
+	private readonly (int Row, float Distance)[] nearest = new(int, float)[16];
+
+	private readonly OrcaVelocity.Plane[] planes;
+
+	private readonly bool hasMap;
+
+	private readonly float2 mapMin;
+
+	private readonly float2 mapMax;
+
+	private bool disposed;
+
+	private int recoveryStart;
+
+	private bool collectMetrics;
+
+	private bool collectPhaseMetrics;
+
+	private double chooseMilliseconds;
+
+	private double neighborSearchMilliseconds;
+
+	private long neighborCandidates;
+
+	private double orcaSolveMilliseconds;
+
+	private OrcaVelocity.SolveMetrics orcaMetrics;
+
+	private double conflictClosureMilliseconds;
+
+	private double parallelScheduleCompleteMilliseconds;
+
+	private long conflictSweeps;
+
+	private long conflictCandidates;
+
+	private double recoveryMilliseconds;
+
+	private double chooseWallMilliseconds;
+
+	private long recoveryAttempts;
+
+	private long recoveryCandidates;
+
+	internal static bool UseParallelChoose { get; set; } = true;
+
+	internal static bool UseParallelConflictClosure { get; set; } = true;
+
+	internal bool LastChooseUsedBurst { get; private set; }
+
+	internal bool LastChooseHadManagedFallback { get; private set; }
+
+	internal bool LastConflictClosureUsedBurst { get; private set; }
+
+	internal bool LastConflictClosureHadManagedFallback { get; private set; }
+
+	public long CandidatesExamined { get; private set; }
+
+	public AvoidanceStepMetrics Diagnostics => new AvoidanceStepMetrics(chooseMilliseconds, neighborSearchMilliseconds, neighborCandidates, orcaSolveMilliseconds, orcaMetrics.DirectSolves, orcaMetrics.Fallbacks, orcaMetrics.TrySolveCalls, conflictClosureMilliseconds, conflictSweeps, conflictCandidates, recoveryMilliseconds, recoveryAttempts, recoveryCandidates, parallelScheduleCompleteMilliseconds, chooseWallMilliseconds);
+
+	public UnitAvoidance(int capacity, float maxTravel, BattlefieldMap map)
+	{
+		this.maxTravel = maxTravel;
+		hasMap = map != null;
+		mapMin = map?.Min ?? default(float2);
+		mapMax = map?.Max ?? default(float2);
+		blocked = new bool[capacity];
+		conflictQueue = new int[capacity];
+		stalled = new int[capacity];
+		int num = map?.Walls.Length ?? 0;
+		planes = new OrcaVelocity.Plane[16 + num];
+		try
+		{
+			preferred = new NativeArray<float2>(capacity, Allocator.Persistent);
+			chosen = new NativeArray<float2>(capacity, Allocator.Persistent);
+			marching = new NativeArray<bool>(capacity, Allocator.Persistent);
+			holding = new NativeArray<bool>(capacity, Allocator.Persistent);
+			chooseMetrics = new NativeArray<ChooseMetrics>(capacity, Allocator.Persistent);
+			conflictFlags = new NativeArray<byte>(capacity, Allocator.Persistent);
+			conflictManagedFallback = new NativeArray<byte>(capacity, Allocator.Persistent);
+			conflictCandidateCounts = new NativeArray<int>(capacity, Allocator.Persistent);
+			jobWalls = new NativeArray<BattlefieldWall>(num, Allocator.Persistent);
+			if (num > 0)
+			{
+				for (int i = 0; i < num; i++)
+				{
+					jobWalls[i] = map.Walls[i];
+				}
+			}
+		}
+		catch
+		{
+			Dispose();
+			throw;
+		}
+	}
+
+	public void Dispose()
+	{
+		if (!disposed)
+		{
+			disposed = true;
+			if (jobWalls.IsCreated)
+			{
+				jobWalls.Dispose();
+			}
+			if (conflictCandidateCounts.IsCreated)
+			{
+				conflictCandidateCounts.Dispose();
+			}
+			if (conflictManagedFallback.IsCreated)
+			{
+				conflictManagedFallback.Dispose();
+			}
+			if (conflictFlags.IsCreated)
+			{
+				conflictFlags.Dispose();
+			}
+			if (chooseMetrics.IsCreated)
+			{
+				chooseMetrics.Dispose();
+			}
+			if (holding.IsCreated)
+			{
+				holding.Dispose();
+			}
+			if (marching.IsCreated)
+			{
+				marching.Dispose();
+			}
+			if (chosen.IsCreated)
+			{
+				chosen.Dispose();
+			}
+			if (preferred.IsCreated)
+			{
+				preferred.Dispose();
+			}
+		}
+	}
+
+	public void ValidateSpawn(NativeArray<float2>.ReadOnly positions, UnitSpatialGrid grid)
+	{
+		for (int i = 0; i < positions.Length; i++)
+		{
+			RadiusQuery radiusQuery = grid.QueryRadius(positions[i], 0.8f);
+			while (radiusQuery.MoveNext())
+			{
+				if (radiusQuery.Current > i && Overlaps((double2)positions[radiusQuery.Current] - (double2)positions[i], default(double2)))
+				{
+					throw new ArgumentException("The starting formations contain overlapping units.");
+				}
+			}
+		}
+	}
+
+	public void SetPreferred(int row, float2 position, float2 target, FormationMotion motion, BattlefieldMap map)
+	{
+		holding[row] = motion switch
+		{
+			FormationMotion.WaitingForPassage => math.distancesq(position, target) <= 1E-08f, 
+			FormationMotion.Holding => true, 
+			_ => false, 
+		};
+		preferred[row] = (holding[row] ? default(float2) : (map?.ConstrainMotion(position, target) ?? (target - position)));
+		marching[row] = motion == FormationMotion.Marching;
+	}
+
+	public float2 GetDisplacement(int row)
+	{
+		return chosen[row];
+	}
+
+	public void Solve(NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities, NativeArray<FormationSlot>.ReadOnly formations, UnitSpatialGrid grid, BattlefieldMap map)
+	{
+		collectMetrics = BattleSimulation.HotspotMetricsEnabled;
+		collectPhaseMetrics = BattleSimulation.PhaseMetricsEnabled || collectMetrics;
+		CandidatesExamined = 0L;
+		chooseMilliseconds = 0.0;
+		chooseWallMilliseconds = 0.0;
+		neighborSearchMilliseconds = 0.0;
+		neighborCandidates = 0L;
+		orcaSolveMilliseconds = 0.0;
+		orcaMetrics = default(OrcaVelocity.SolveMetrics);
+		conflictClosureMilliseconds = 0.0;
+		parallelScheduleCompleteMilliseconds = 0.0;
+		conflictSweeps = 0L;
+		conflictCandidates = 0L;
+		recoveryMilliseconds = 0.0;
+		recoveryAttempts = 0L;
+		recoveryCandidates = 0L;
+		long startTime = (collectPhaseMetrics ? Stopwatch.GetTimestamp() : 0);
+		if (UseParallelChoose && positions.Length > 1)
+		{
+			LastChooseUsedBurst = !collectMetrics && BurstCompiler.IsEnabled;
+			LastChooseHadManagedFallback = false;
+			if (LastChooseUsedBurst)
+			{
+				ChooseBurstParallel(positions, velocities, formations, grid);
+			}
+			else
+			{
+				ChooseParallel(positions, velocities, formations, grid, collectMetrics);
+			}
+		}
+		else
+		{
+			LastChooseUsedBurst = false;
+			LastChooseHadManagedFallback = false;
+			for (int i = 0; i < positions.Length; i++)
+			{
+				long startTime2 = (collectMetrics ? Stopwatch.GetTimestamp() : 0);
+				chosen[i] = Choose(i, positions, velocities, formations, grid);
+				if (collectMetrics)
+				{
+					chooseMilliseconds += ElapsedMilliseconds(startTime2);
+				}
+			}
+		}
+		if (collectPhaseMetrics)
+		{
+			chooseWallMilliseconds = ElapsedMilliseconds(startTime);
+		}
+		long startTime3 = (collectPhaseMetrics ? Stopwatch.GetTimestamp() : 0);
+		CloseConflictingMoves(positions, grid);
+		if (collectPhaseMetrics)
+		{
+			conflictClosureMilliseconds = ElapsedMilliseconds(startTime3);
+		}
+		long startTime4 = (collectPhaseMetrics ? Stopwatch.GetTimestamp() : 0);
+		RecoverStalledMoves(positions, grid, map);
+		if (collectPhaseMetrics)
+		{
+			recoveryMilliseconds = ElapsedMilliseconds(startTime4);
+		}
+	}
+
+	private static double ElapsedMilliseconds(long startTime)
+	{
+		return (double)(Stopwatch.GetTimestamp() - startTime) * (1000.0 / (double)Stopwatch.Frequency);
+	}
+
+	private void RecoverStalledMoves(NativeArray<float2>.ReadOnly positions, UnitSpatialGrid grid, BattlefieldMap map)
+	{
+		for (int i = 0; i < positions.Length; i++)
+		{
+			int num = (recoveryStart + i) % positions.Length;
+			float2 x = preferred[num];
+			if (math.lengthsq(x) < 2.5E-05f || math.lengthsq(chosen[num]) >= 2.5E-05f)
+			{
+				stalled[num] = 0;
+				continue;
+			}
+			stalled[num] = math.min(stalled[num] + 1, 8);
+			if (stalled[num] >= 8)
+			{
+				float2 @float = math.normalizesafe(x);
+				float2 float2 = new float2(@float.y, 0f - @float.x);
+				float num2 = math.min(maxTravel * 0.45f, math.length(x));
+				if (!TryRecovery(num, @float * num2, positions, grid, map) && !TryRecovery(num, math.normalizesafe(@float + float2) * num2, positions, grid, map) && !TryRecovery(num, math.normalizesafe(@float - float2) * num2, positions, grid, map) && !TryRecovery(num, float2 * num2, positions, grid, map))
+				{
+					TryRecovery(num, -float2 * num2, positions, grid, map);
+				}
+			}
+		}
+		if (positions.Length > 0)
+		{
+			recoveryStart = (recoveryStart + 1) % positions.Length;
+		}
+	}
+
+	private bool TryRecovery(int row, float2 delta, NativeArray<float2>.ReadOnly positions, UnitSpatialGrid grid, BattlefieldMap map)
+	{
+		if (collectMetrics)
+		{
+			recoveryAttempts++;
+		}
+		float2 @float = positions[row];
+		float2 float2 = @float + delta;
+		if (map != null && !map.CanTraverse(@float, float2))
+		{
+			return false;
+		}
+		RadiusQuery radiusQuery = grid.QueryRadius(@float, 0.8f + 1.5f * maxTravel + 0.0001f);
+		while (radiusQuery.MoveNext())
+		{
+			int current = radiusQuery.Current;
+			if (current == row)
+			{
+				continue;
+			}
+			double2 @double = (double2)positions[current] - (double2)@float;
+			double2 double2 = (double2)(positions[current] + chosen[current]) - (double2)float2;
+			if (Overlaps(@double, double2 - @double))
+			{
+				CandidatesExamined += radiusQuery.CandidatesExamined;
+				if (collectMetrics)
+				{
+					recoveryCandidates += radiusQuery.CandidatesExamined;
+				}
+				return false;
+			}
+		}
+		CandidatesExamined += radiusQuery.CandidatesExamined;
+		if (collectMetrics)
+		{
+			recoveryCandidates += radiusQuery.CandidatesExamined;
+		}
+		chosen[row] = delta;
+		return true;
+	}
+
+	private float2 Choose(int row, NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities, NativeArray<FormationSlot>.ReadOnly formations, UnitSpatialGrid grid)
+	{
+		ChooseMetrics metrics = default(ChooseMetrics);
+		BattlefieldMapView map = new BattlefieldMapView(hasMap, mapMin, mapMax, jobWalls.AsReadOnly());
+		float2 result = (collectMetrics ? ChooseCoreDiagnostic(row, positions, velocities, formations, preferred.AsReadOnly(), marching.AsReadOnly(), holding.AsReadOnly(), grid.CreateView(), map, maxTravel, nearest.AsSpan(), planes.AsSpan(), ref metrics) : ChooseCore(row, positions, velocities, formations, preferred.AsReadOnly(), marching.AsReadOnly(), holding.AsReadOnly(), grid.CreateView(), map, maxTravel, nearest.AsSpan(), planes.AsSpan(), ref metrics));
+		CandidatesExamined += metrics.CandidatesExamined;
+		if (collectMetrics)
+		{
+			neighborCandidates += metrics.NeighborCandidates;
+			neighborSearchMilliseconds += metrics.NeighborSearchMilliseconds;
+			orcaSolveMilliseconds += metrics.OrcaSolveMilliseconds;
+			orcaMetrics.DirectSolves += metrics.OrcaMetrics.DirectSolves;
+			orcaMetrics.Fallbacks += metrics.OrcaMetrics.Fallbacks;
+			orcaMetrics.TrySolveCalls += metrics.OrcaMetrics.TrySolveCalls;
+		}
+		return result;
+	}
+
+	private void ChooseParallel(NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities, NativeArray<FormationSlot>.ReadOnly formations, UnitSpatialGrid grid, bool collectMetrics)
+	{
+		ChooseParallelDiagnosticJob jobData = new ChooseParallelDiagnosticJob
+		{
+			Positions = positions,
+			Velocities = velocities,
+			Formations = formations,
+			Preferred = preferred.AsReadOnly(),
+			Marching = marching.AsReadOnly(),
+			Holding = holding.AsReadOnly(),
+			Chosen = chosen,
+			Metrics = this.chooseMetrics,
+			GridPositions = positions,
+			GridStarts = grid.Starts,
+			GridRows = grid.Rows,
+			GridOrigin = grid.Origin,
+			GridSize = grid.Size,
+			GridCellWidth = grid.CellWidth,
+			HasMap = hasMap,
+			MapMin = mapMin,
+			MapMax = mapMax,
+			Walls = (jobWalls.IsCreated ? jobWalls.AsReadOnly() : default(NativeArray<BattlefieldWall>.ReadOnly)),
+			MaxTravel = maxTravel,
+			CollectMetrics = collectMetrics
+		};
+		long startTime = (collectMetrics ? Stopwatch.GetTimestamp() : 0);
+		IJobParallelForExtensions.Schedule(jobData, positions.Length, 32).Complete();
+		if (collectMetrics)
+		{
+			parallelScheduleCompleteMilliseconds = ElapsedMilliseconds(startTime);
+		}
+		for (int i = 0; i < positions.Length; i++)
+		{
+			ChooseMetrics chooseMetrics = this.chooseMetrics[i];
+			CandidatesExamined += chooseMetrics.CandidatesExamined;
+			if (collectMetrics)
+			{
+				chooseMilliseconds += chooseMetrics.ChooseMilliseconds;
+				neighborSearchMilliseconds += chooseMetrics.NeighborSearchMilliseconds;
+				neighborCandidates += chooseMetrics.NeighborCandidates;
+				orcaSolveMilliseconds += chooseMetrics.OrcaSolveMilliseconds;
+				orcaMetrics.DirectSolves += chooseMetrics.OrcaMetrics.DirectSolves;
+				orcaMetrics.Fallbacks += chooseMetrics.OrcaMetrics.Fallbacks;
+				orcaMetrics.TrySolveCalls += chooseMetrics.OrcaMetrics.TrySolveCalls;
+			}
+		}
+	}
+
+	private void ChooseBurstParallel(NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities, NativeArray<FormationSlot>.ReadOnly formations, UnitSpatialGrid grid)
+	{
+		IJobParallelForExtensions.Schedule(new ChooseParallelJob
+		{
+			Positions = positions,
+			Velocities = velocities,
+			Formations = formations,
+			Preferred = preferred.AsReadOnly(),
+			Marching = marching.AsReadOnly(),
+			Holding = holding.AsReadOnly(),
+			Chosen = chosen,
+			Metrics = this.chooseMetrics,
+			GridPositions = positions,
+			GridStarts = grid.Starts,
+			GridRows = grid.Rows,
+			GridOrigin = grid.Origin,
+			GridSize = grid.Size,
+			GridCellWidth = grid.CellWidth,
+			HasMap = hasMap,
+			MapMin = mapMin,
+			MapMax = mapMax,
+			Walls = (jobWalls.IsCreated ? jobWalls.AsReadOnly() : default(NativeArray<BattlefieldWall>.ReadOnly)),
+			MaxTravel = maxTravel
+		}, positions.Length, 32).Complete();
+		for (int i = 0; i < positions.Length; i++)
+		{
+			ChooseMetrics chooseMetrics = this.chooseMetrics[i];
+			CandidatesExamined += chooseMetrics.CandidatesExamined;
+			LastChooseHadManagedFallback |= chooseMetrics.ManagedFallback != 0;
+		}
+	}
+
+	private static float2 ChooseCore(int row, NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities, NativeArray<FormationSlot>.ReadOnly formations, NativeArray<float2>.ReadOnly preferred, NativeArray<bool>.ReadOnly marching, NativeArray<bool>.ReadOnly holding, UnitSpatialGridView grid, BattlefieldMapView map, float maxTravel, Span<(int Row, float Distance)> nearest, Span<OrcaVelocity.Plane> planes, ref ChooseMetrics metrics)
+	{
+		if (holding[row])
+		{
+			return default(float2);
+		}
+		float2 @float = positions[row];
+		float2 desired = preferred[row];
+		int num = PrepareNeighbors(row, @float, positions, grid, maxTravel, nearest, ref metrics);
+		int num2 = BuildConstraints(row, @float, positions, ref desired, velocities, formations, preferred, marching, holding, map, maxTravel, num, nearest, planes);
+		float2 float2 = OrcaVelocity.Solve(planes.Slice(0, num2 + num), desired, maxTravel, num2);
+		if (!map.HasBounds)
+		{
+			return float2;
+		}
+		return map.ConstrainMotion(@float, @float + float2);
+	}
+
+	private static float2 ChooseCoreDiagnostic(int row, NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities, NativeArray<FormationSlot>.ReadOnly formations, NativeArray<float2>.ReadOnly preferred, NativeArray<bool>.ReadOnly marching, NativeArray<bool>.ReadOnly holding, UnitSpatialGridView grid, BattlefieldMapView map, float maxTravel, Span<(int Row, float Distance)> nearest, Span<OrcaVelocity.Plane> planes, ref ChooseMetrics metrics)
+	{
+		if (holding[row])
+		{
+			return default(float2);
+		}
+		float2 @float = positions[row];
+		float2 desired = preferred[row];
+		long timestamp = Stopwatch.GetTimestamp();
+		int num = PrepareNeighbors(row, @float, positions, grid, maxTravel, nearest, ref metrics);
+		metrics.NeighborSearchMilliseconds += ElapsedMilliseconds(timestamp);
+		int num2 = BuildConstraints(row, @float, positions, ref desired, velocities, formations, preferred, marching, holding, map, maxTravel, num, nearest, planes);
+		long timestamp2 = Stopwatch.GetTimestamp();
+		float2 float2 = OrcaVelocity.Solve(planes.Slice(0, num2 + num), desired, maxTravel, num2, ref metrics.OrcaMetrics);
+		metrics.OrcaSolveMilliseconds += ElapsedMilliseconds(timestamp2);
+		if (!map.HasBounds)
+		{
+			return float2;
+		}
+		return map.ConstrainMotion(@float, @float + float2);
+	}
+
+	private static int PrepareNeighbors(int row, float2 position, NativeArray<float2>.ReadOnly positions, UnitSpatialGridView grid, float maxTravel, Span<(int Row, float Distance)> nearest, ref ChooseMetrics metrics)
+	{
+		float num = 0.8f + 3f * maxTravel;
+		int num2 = FindNearest(row, position, positions, grid, num, nearest, ref metrics);
+		if (num2 < 16)
+		{
+			num2 = FindNearest(row, position, positions, grid, 0.8f + 2f * maxTravel * 6f, nearest, ref metrics, num2, num);
+		}
+		return num2;
+	}
+
+	private static int BuildConstraints(int row, float2 position, NativeArray<float2>.ReadOnly positions, ref float2 desired, NativeArray<float2>.ReadOnly velocities, NativeArray<FormationSlot>.ReadOnly formations, NativeArray<float2>.ReadOnly preferred, NativeArray<bool>.ReadOnly marching, NativeArray<bool>.ReadOnly holding, BattlefieldMapView map, float maxTravel, int count, Span<(int Row, float Distance)> nearest, Span<OrcaVelocity.Plane> planes)
+	{
+		int num = map.WriteWallConstraints(position, maxTravel, planes);
+		bool flag = false;
+		float2 @float = velocities[row] * 0.05f;
+		for (int num2 = 0; num2 < count; num2++)
+		{
+			int item = nearest[num2].Row;
+			float2 float2 = positions[item] - position;
+			bool flag2 = formations[row].Squad == formations[item].Squad;
+			int num3;
+			float2 float3;
+			if (flag2 && marching[row])
+			{
+				num3 = (marching[item] ? 1 : 0);
+				if (num3 != 0)
+				{
+					float3 = desired;
+					goto IL_008e;
+				}
+			}
+			else
+			{
+				num3 = 0;
+			}
+			float3 = @float;
+			goto IL_008e;
+			IL_008e:
+			float2 selfVelocity = float3;
+			float2 otherVelocity = ((num3 != 0) ? preferred[item] : (velocities[item] * 0.05f));
+			if (holding[item])
+			{
+				otherVelocity = default(float2);
+			}
+			planes[num + num2] = OrcaVelocity.AgentConstraint(float2, selfVelocity, otherVelocity, 0.801f, 6f, holding[item] ? 1f : 0.5f);
+			flag |= (!flag2 || !marching[row] || !marching[item]) && math.dot(desired, preferred[item]) < 0f && math.dot(desired, float2) > 0f && Overlaps(float2, (preferred[item] - desired) * 6f);
+		}
+		if (flag)
+		{
+			desired += math.normalizesafe(new float2(desired.y, 0f - desired.x)) * (maxTravel * 0.25f);
+		}
+		return num;
+	}
+
+	private static int FindNearest(int row, float2 position, NativeArray<float2>.ReadOnly positions, UnitSpatialGridView grid, float radius, Span<(int Row, float Distance)> nearest, ref ChooseMetrics metrics, int count = 0, float skipThroughRadius = 0f)
+	{
+		float num = skipThroughRadius * skipThroughRadius;
+		RadiusQuery radiusQuery = grid.QueryRadius(position, radius);
+		while (radiusQuery.MoveNext())
+		{
+			int current = radiusQuery.Current;
+			if (current != row)
+			{
+				float num2 = math.distancesq(positions[current], position);
+				if (!(skipThroughRadius > 0f) || !(num2 <= num))
+				{
+					InsertNearest(nearest, ref count, current, num2);
+				}
+			}
+		}
+		metrics.CandidatesExamined += radiusQuery.CandidatesExamined;
+		metrics.NeighborCandidates += radiusQuery.CandidatesExamined;
+		return count;
+	}
+
+	internal static bool InsertNearest(Span<(int Row, float Distance)> nearest, ref int count, int row, float distance)
+	{
+		if (count == 16 && distance >= nearest[15].Distance)
+		{
+			return false;
+		}
+		int num = count;
+		while (num > 0 && distance < nearest[num - 1].Distance)
+		{
+			num--;
+		}
+		if (num == 16)
+		{
+			return false;
+		}
+		count = math.min(count + 1, 16);
+		for (int num2 = count - 1; num2 > num; num2--)
+		{
+			nearest[num2] = nearest[num2 - 1];
+		}
+		nearest[num] = (Row: row, Distance: distance);
+		return true;
+	}
+
+	[BurstDiscard]
+	private static void MarkManagedFallback(ref ChooseMetrics metrics)
+	{
+		metrics.ManagedFallback = 1;
+	}
+
+	[BurstDiscard]
+	private static void MarkConflictManagedFallback(ref byte fallback)
+	{
+		fallback = 1;
+	}
+
+	private void CloseConflictingMoves(NativeArray<float2>.ReadOnly positions, UnitSpatialGrid grid)
+	{
+		LastConflictClosureUsedBurst = false;
+		LastConflictClosureHadManagedFallback = false;
+		if (collectMetrics)
+		{
+			conflictSweeps++;
+		}
+		Array.Clear(blocked, 0, positions.Length);
+		int queueCount = 0;
+		if (UseParallelConflictClosure && !collectMetrics && positions.Length > 1 && BurstCompiler.IsEnabled)
+		{
+			IJobParallelForExtensions.Schedule(new ConflictScanJob
+			{
+				Positions = positions,
+				Chosen = chosen.AsReadOnly(),
+				Grid = grid.CreateView(),
+				ConflictFlags = conflictFlags,
+				ManagedFallback = conflictManagedFallback,
+				CandidateCounts = conflictCandidateCounts,
+				QueryRadius = 0.8f + 2f * maxTravel + 0.0001f
+			}, positions.Length, 32).Complete();
+			LastConflictClosureUsedBurst = true;
+			for (int i = 0; i < positions.Length; i++)
+			{
+				CandidatesExamined += conflictCandidateCounts[i];
+				LastConflictClosureHadManagedFallback |= conflictManagedFallback[i] != 0;
+				if (conflictFlags[i] != 0)
+				{
+					QueueStop(i, ref queueCount);
+				}
+			}
+		}
+		else
+		{
+			ScanConflictsSerial(positions, grid, ref queueCount);
+		}
+		for (int j = 0; j < queueCount; j++)
+		{
+			chosen[conflictQueue[j]] = default(float2);
+		}
+		int num = 0;
+		while (num < queueCount)
+		{
+			if (collectMetrics)
+			{
+				conflictSweeps++;
+			}
+			int num2 = queueCount;
+			for (int k = num; k < num2; k++)
+			{
+				int index = conflictQueue[k];
+				float2 @float = positions[index];
+				RadiusQuery radiusQuery = grid.QueryRadius(@float, 0.8f + 1.1f * maxTravel + 0.0001f);
+				while (radiusQuery.MoveNext())
+				{
+					int current = radiusQuery.Current;
+					if (!blocked[current] && math.lengthsq(chosen[current]) != 0f && Overlaps((double2)@float - (double2)positions[current], -(double2)chosen[current]))
+					{
+						QueueStop(current, ref queueCount);
+						chosen[current] = default(float2);
+					}
+				}
+				CandidatesExamined += radiusQuery.CandidatesExamined;
+				if (collectMetrics)
+				{
+					conflictCandidates += radiusQuery.CandidatesExamined;
+				}
+			}
+			num = num2;
+		}
+	}
+
+	private void ScanConflictsSerial(NativeArray<float2>.ReadOnly positions, UnitSpatialGrid grid, ref int queueCount)
+	{
+		for (int i = 0; i < positions.Length; i++)
+		{
+			if (math.lengthsq(chosen[i]) == 0f)
+			{
+				continue;
+			}
+			float2 @float = positions[i];
+			RadiusQuery radiusQuery = grid.QueryRadius(@float, 0.8f + 2f * maxTravel + 0.0001f);
+			while (radiusQuery.MoveNext())
+			{
+				int current = radiusQuery.Current;
+				if (!IsDuplicateConflict(i, current, chosen))
+				{
+					double2 @double = (double2)positions[current] - (double2)@float;
+					double2 double2 = (double2)(positions[current] + chosen[current]) - (double2)(@float + chosen[i]);
+					if (Overlaps(@double, double2 - @double))
+					{
+						QueueStop(i, ref queueCount);
+						QueueStop(current, ref queueCount);
+					}
+				}
+			}
+			CandidatesExamined += radiusQuery.CandidatesExamined;
+			if (collectMetrics)
+			{
+				conflictCandidates += radiusQuery.CandidatesExamined;
+			}
+		}
+	}
+
+	private void QueueStop(int row, ref int queueCount)
+	{
+		if (!blocked[row] && math.lengthsq(chosen[row]) != 0f)
+		{
+			blocked[row] = true;
+			conflictQueue[queueCount++] = row;
+		}
+	}
+
+	internal static bool IsDuplicateConflict(int row, int other, float2[] displacements)
+	{
+		if (other != row)
+		{
+			if (other < row)
+			{
+				return math.lengthsq(displacements[other]) > 0f;
+			}
+			return false;
+		}
+		return true;
+	}
+
+	private static bool IsDuplicateConflict(int row, int other, NativeArray<float2> displacements)
+	{
+		if (other != row)
+		{
+			if (other < row)
+			{
+				return math.lengthsq(displacements[other]) > 0f;
+			}
+			return false;
+		}
+		return true;
+	}
+
+	private static bool Overlaps(double2 offset, double2 relativeMove)
+	{
+		double num = math.lengthsq(relativeMove);
+		double num2 = ((num > 0.0) ? math.saturate((0.0 - math.dot(offset, relativeMove)) / num) : 0.0);
+		return math.lengthsq(offset + relativeMove * num2) < 0.6400000190734865;
+	}
+}
 }

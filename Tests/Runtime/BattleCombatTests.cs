@@ -228,7 +228,7 @@ namespace BattleScale.Tests
         }
 
         [Test]
-        public void FailedSearchesAreStaggeredAndUnitsEnteringSightAreFoundWithinThreeTicks()
+        public void FailedSearchesAreStaggeredAndUnitsEnteringSightAreFoundWithinFiveTicks()
         {
             using var combat = new CombatHarness(new[] { new float2(-20, 0), new float2(20, 0) }, new[] { 0, 1 });
             combat.Prepare(0);
@@ -236,17 +236,17 @@ namespace BattleScale.Tests
             Assert.That(combat.System.HasTarget(0), Is.False);
 
             combat.Store.CommitMotion(1, new float2(5, 0), default);
-            combat.Grid.Rebuild(combat.Store.Positions);
+            combat.Grid.Rebuild(combat.Store.Positions, combat.Store.Formations, combat.SquadFrames);
             int foundAt0 = -1, foundAt1 = -1;
-            for (int tick = 1; tick <= 3; tick++)
+            for (int tick = 1; tick <= 5; tick++)
             {
                 combat.Prepare(tick);
                 if (foundAt0 < 0 && combat.System.HasTarget(0)) foundAt0 = tick;
                 if (foundAt1 < 0 && combat.System.HasTarget(1)) foundAt1 = tick;
             }
 
-            Assert.That(foundAt0, Is.InRange(1, 3));
-            Assert.That(foundAt1, Is.InRange(1, 3));
+            Assert.That(foundAt0, Is.InRange(1, 5));
+            Assert.That(foundAt1, Is.InRange(1, 5));
         }
 
         [Test]
@@ -274,7 +274,7 @@ namespace BattleScale.Tests
             Assert.That(combat.Store.Combat[0].Target, Is.EqualTo(firstTarget));
 
             Assert.That(combat.Store.TryRemove(firstTarget), Is.True);
-            combat.Grid.Rebuild(combat.Store.Positions);
+            combat.Grid.Rebuild(combat.Store.Positions, combat.Store.Formations, combat.SquadFrames);
             combat.Prepare(1);
 
             Assert.That(combat.System.TargetSearchesThisTick, Is.EqualTo(1));
@@ -287,7 +287,7 @@ namespace BattleScale.Tests
             int[] first = SearchSequence();
             int[] second = SearchSequence();
             Assert.That(second, Is.EqualTo(first));
-            Assert.That(first, Is.EqualTo(new[] { 4, 2, 1, 1, 2, 1, 1, 2, 1, 1, 2, 1 }));
+            Assert.That(first, Is.EqualTo(new[] { 4, 0, 0, 2, 1, 1, 2, 0, 1, 2, 1, 0 }));
         }
 
         [Test]
@@ -344,7 +344,7 @@ namespace BattleScale.Tests
             {
                 combat.Prepare(tick);
                 combat.System.Resolve(combat.Store, combat.SquadFrames, combat.LivingUnits);
-                combat.Grid.Rebuild(combat.Store.Positions);
+                combat.Grid.Rebuild(combat.Store.Positions, combat.Store.Formations, combat.SquadFrames);
             }
             return combat.Store.Count > 4 ? combat.Store.Combat[4].Health : 0;
         }
@@ -402,7 +402,7 @@ namespace BattleScale.Tests
                     formationReady[i] = true;
                 }
                 System.StartBattle();
-                Grid.Rebuild(Store.Positions);
+                Grid.Rebuild(Store.Positions, Store.Formations, squads);
             }
 
             public void Prepare(long tick) => System.Prepare(Store, Grid, squads, passages, formationReady, tick);

@@ -1,161 +1,250 @@
 using System;
 using System.Diagnostics;
 using Unity.Collections;
-using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 
 namespace BattleScale.Simulation
 {
-    internal sealed class UnitSpatialGrid : IDisposable
-    {
-        private readonly float2 origin;
-        private readonly int2 size;
-        private readonly float cellWidth;
-        private NativeArray<int> starts;
-        private NativeArray<int> writeHeads;
-        private NativeArray<int> rows;
-        private NativeArray<float2>.ReadOnly positions;
-        private long nativePayloadBytes;
+internal sealed class UnitSpatialGrid : IDisposable
+{
+	private readonly float2 origin;
 
-        public double BuildMilliseconds { get; private set; }
-        public long NativePayloadBytes => nativePayloadBytes;
+	private readonly int2 size;
 
-        public UnitSpatialGrid(float2 origin, int2 size, float cellWidth, int capacity)
-        {
-            if (!math.all(math.isfinite(origin)) || math.any(size <= 0) ||
-                !math.isfinite(cellWidth) || cellWidth <= 0 || capacity <= 0)
-                throw new ArgumentException("The grid requires finite bounds and a positive cell size and capacity.");
+	private readonly float cellWidth;
 
-            this.origin = origin;
-            this.size = size;
-            this.cellWidth = cellWidth;
-            int cells = checked(size.x * size.y);
-            try
-            {
-                starts = new NativeArray<int>(checked(cells + 1), Allocator.Persistent);
-                writeHeads = new NativeArray<int>(cells, Allocator.Persistent);
-                rows = new NativeArray<int>(capacity, Allocator.Persistent);
-                nativePayloadBytes =
-                    (long)starts.Length * UnsafeUtility.SizeOf<int>() +
-                    (long)writeHeads.Length * UnsafeUtility.SizeOf<int>() +
-                    (long)rows.Length * UnsafeUtility.SizeOf<int>();
-            }
-            catch
-            {
-                Dispose();
-                throw;
-            }
-        }
+	private NativeArray<int> starts;
 
-        public void Rebuild(NativeArray<float2>.ReadOnly snapshot)
-        {
-            if (snapshot.Length > rows.Length)
-                throw new ArgumentException("The snapshot exceeds grid capacity.", nameof(snapshot));
+	private NativeArray<int> writeHeads;
 
-            long startTime = Stopwatch.GetTimestamp();
-            positions = snapshot;
-            for (int i = 0; i < writeHeads.Length; i++)
-                writeHeads[i] = 0;
+	private NativeArray<int> rows;
 
-            for (int row = 0; row < positions.Length; row++)
-            {
-                if (math.all(math.isfinite(positions[row])))
-                    writeHeads[CellIndex(positions[row])]++;
-            }
+	private NativeArray<int> teamStarts;
 
-            int offset = 0;
-            for (int cell = 0; cell < writeHeads.Length; cell++)
-            {
-                starts[cell] = offset;
-                offset += writeHeads[cell];
-                writeHeads[cell] = starts[cell];
-            }
-            starts[writeHeads.Length] = offset;
+	private NativeArray<int> teamWriteHeads;
 
-            for (int row = 0; row < positions.Length; row++)
-            {
-                if (!math.all(math.isfinite(positions[row])))
-                    continue;
+	private NativeArray<int> teamRows;
 
-                int cell = CellIndex(positions[row]);
-                int index = writeHeads[cell];
-                rows[index] = row;
-                writeHeads[cell] = index + 1;
-            }
+	private readonly int cellCount;
 
-            BuildMilliseconds = (Stopwatch.GetTimestamp() - startTime) * (1000d / Stopwatch.Frequency);
-        }
+	private bool hasTeamPartition;
 
-        public RadiusQuery QueryRadius(float2 center, float radius)
-        {
-            if (!math.all(math.isfinite(center)) || !math.isfinite(radius) || radius < 0)
-                return default;
+	private NativeArray<float2>.ReadOnly positions;
 
-            double2 queryCenter = center;
-            return new RadiusQuery(positions, starts.AsReadOnly(), rows.AsReadOnly(),
-                CellOf(queryCenter - radius), CellOf(queryCenter + radius), size.x, queryCenter, radius);
-        }
+	public double BuildMilliseconds { get; private set; }
 
-        internal ReadOnlyView AsReadOnlyView() =>
-            new ReadOnlyView(origin, size, cellWidth, positions, starts.AsReadOnly(), rows.AsReadOnly());
+	internal float2 Origin => origin;
 
-        internal readonly struct ReadOnlyView
-        {
-            private readonly float2 origin;
-            private readonly int2 size;
-            private readonly float cellWidth;
-            private readonly NativeArray<float2>.ReadOnly positions;
-            private readonly NativeArray<int>.ReadOnly starts;
-            private readonly NativeArray<int>.ReadOnly rows;
+	internal int2 Size => size;
 
-            internal ReadOnlyView(float2 origin, int2 size, float cellWidth,
-                NativeArray<float2>.ReadOnly positions, NativeArray<int>.ReadOnly starts,
-                NativeArray<int>.ReadOnly rows)
-            {
-                this.origin = origin;
-                this.size = size;
-                this.cellWidth = cellWidth;
-                this.positions = positions;
-                this.starts = starts;
-                this.rows = rows;
-            }
+	internal float CellWidth => cellWidth;
 
-            internal RadiusQuery QueryRadius(float2 center, float radius)
-            {
-                if (!math.all(math.isfinite(center)) || !math.isfinite(radius) || radius < 0)
-                    return default;
-                double2 queryCenter = center;
-                return new RadiusQuery(positions, starts, rows,
-                    CellOf(queryCenter - radius), CellOf(queryCenter + radius), size.x, queryCenter, radius);
-            }
+	internal NativeArray<int>.ReadOnly Starts => starts.AsReadOnly();
 
-            private int2 CellOf(double2 point)
-            {
-                double2 cell = math.floor((point - (double2)origin) / cellWidth);
-                return (int2)math.clamp(cell, new double2(0), new double2(size.x - 1, size.y - 1));
-            }
-        }
+	internal NativeArray<int>.ReadOnly Rows => rows.AsReadOnly();
 
-        private int CellIndex(float2 point)
-        {
-            int2 cell = CellOf(point);
-            return cell.y * size.x + cell.x;
-        }
+	internal NativeArray<int>.ReadOnly TeamRows => teamRows.AsReadOnly();
 
-        // Edge cells also hold finite positions beyond the configured map.
-        private int2 CellOf(double2 point)
-        {
-            double2 cell = math.floor((point - (double2)origin) / cellWidth);
-            return (int2)math.clamp(cell, new double2(0), new double2(size.x - 1, size.y - 1));
-        }
+	public UnitSpatialGrid(float2 origin, int2 size, float cellWidth, int capacity)
+	{
+		if (!math.all(math.isfinite(origin)) || math.any(size <= 0) || !math.isfinite(cellWidth) || cellWidth <= 0f || capacity <= 0)
+		{
+			throw new ArgumentException("The grid requires finite bounds and a positive cell size and capacity.");
+		}
+		this.origin = origin;
+		this.size = size;
+		this.cellWidth = cellWidth;
+		checked
+		{
+			cellCount = size.x * size.y;
+			try
+			{
+				starts = new NativeArray<int>(cellCount + 1, Allocator.Persistent);
+				writeHeads = new NativeArray<int>(cellCount, Allocator.Persistent);
+				rows = new NativeArray<int>(capacity, Allocator.Persistent);
+				teamStarts = new NativeArray<int>((cellCount + 1) * 2, Allocator.Persistent);
+				teamWriteHeads = new NativeArray<int>(cellCount * 2, Allocator.Persistent);
+				teamRows = new NativeArray<int>(capacity, Allocator.Persistent);
+			}
+			catch
+			{
+				Dispose();
+				throw;
+			}
+		}
+	}
 
-        public void Dispose()
-        {
-            if (rows.IsCreated) rows.Dispose();
-            if (writeHeads.IsCreated) writeHeads.Dispose();
-            if (starts.IsCreated) starts.Dispose();
-            positions = default;
-            nativePayloadBytes = 0;
-        }
-    }
+	public void Rebuild(NativeArray<float2>.ReadOnly snapshot)
+	{
+		if (snapshot.Length > rows.Length)
+		{
+			throw new ArgumentException("The snapshot exceeds grid capacity.", "snapshot");
+		}
+		RebuildCore(snapshot, default(NativeArray<FormationSlot>.ReadOnly), null, buildTeams: false);
+	}
+
+	public void Rebuild(NativeArray<float2>.ReadOnly snapshot, NativeArray<FormationSlot>.ReadOnly formations, SquadFrame[] squads)
+	{
+		if (snapshot.Length > rows.Length)
+		{
+			throw new ArgumentException("The snapshot exceeds grid capacity.", "snapshot");
+		}
+		if (formations.Length != snapshot.Length || squads == null || squads.Length == 0)
+		{
+			throw new ArgumentException("Team indexing requires one formation per unit and at least one squad.");
+		}
+		RebuildCore(snapshot, formations, squads, buildTeams: true);
+	}
+
+	private void RebuildCore(NativeArray<float2>.ReadOnly snapshot, NativeArray<FormationSlot>.ReadOnly formations, SquadFrame[] squads, bool buildTeams)
+	{
+		long timestamp = Stopwatch.GetTimestamp();
+		positions = snapshot;
+		hasTeamPartition = false;
+		for (int i = 0; i < writeHeads.Length; i++)
+		{
+			writeHeads[i] = 0;
+		}
+		if (buildTeams)
+		{
+			for (int j = 0; j < teamWriteHeads.Length; j++)
+			{
+				teamWriteHeads[j] = 0;
+			}
+		}
+		for (int k = 0; k < positions.Length; k++)
+		{
+			if (!math.all(math.isfinite(positions[k])))
+			{
+				continue;
+			}
+			int num = CellIndex(positions[k]);
+			writeHeads[num]++;
+			if (buildTeams)
+			{
+				int squad = formations[k].Squad;
+				if ((uint)squad >= (uint)squads.Length || (uint)squads[squad].Team >= 2u)
+				{
+					throw new ArgumentException("Team indexing requires valid squad and team identifiers.");
+				}
+				teamWriteHeads[squads[squad].Team * cellCount + num]++;
+			}
+		}
+		int num2 = 0;
+		for (int l = 0; l < writeHeads.Length; l++)
+		{
+			starts[l] = num2;
+			num2 += writeHeads[l];
+			writeHeads[l] = starts[l];
+		}
+		starts[writeHeads.Length] = num2;
+		if (buildTeams)
+		{
+			int num3 = 0;
+			for (int m = 0; m < 2; m++)
+			{
+				int num4 = m * (cellCount + 1);
+				int num5 = m * cellCount;
+				for (int n = 0; n < cellCount; n++)
+				{
+					teamStarts[num4 + n] = num3;
+					num3 += teamWriteHeads[num5 + n];
+					teamWriteHeads[num5 + n] = teamStarts[num4 + n];
+				}
+				teamStarts[num4 + cellCount] = num3;
+			}
+		}
+		for (int num6 = 0; num6 < positions.Length; num6++)
+		{
+			if (math.all(math.isfinite(positions[num6])))
+			{
+				int num7 = CellIndex(positions[num6]);
+				int num8 = writeHeads[num7];
+				rows[num8] = num6;
+				writeHeads[num7] = num8 + 1;
+				if (buildTeams)
+				{
+					int index = squads[formations[num6].Squad].Team * cellCount + num7;
+					int num9 = teamWriteHeads[index];
+					teamRows[num9] = num6;
+					teamWriteHeads[index] = num9 + 1;
+				}
+			}
+		}
+		hasTeamPartition = buildTeams;
+		BuildMilliseconds = (double)(Stopwatch.GetTimestamp() - timestamp) * (1000.0 / (double)Stopwatch.Frequency);
+	}
+
+	public RadiusQuery QueryRadius(float2 center, float radius)
+	{
+		if (!math.all(math.isfinite(center)) || !math.isfinite(radius) || radius < 0f)
+		{
+			return default(RadiusQuery);
+		}
+		return CreateView().QueryRadius(center, radius);
+	}
+
+	internal UnitSpatialGridView CreateView()
+	{
+		return new UnitSpatialGridView(positions, starts.AsReadOnly(), rows.AsReadOnly(), origin, size, cellWidth);
+	}
+
+	internal UnitSpatialGridView CreateTeamView(int team)
+	{
+		return new UnitSpatialGridView(positions, TeamStarts(team), teamRows.AsReadOnly(), origin, size, cellWidth);
+	}
+
+	internal NativeArray<int>.ReadOnly TeamStarts(int team)
+	{
+		if (!hasTeamPartition)
+		{
+			throw new InvalidOperationException("The grid has not been rebuilt with team data.");
+		}
+		if ((uint)team >= 2u)
+		{
+			throw new ArgumentOutOfRangeException("team");
+		}
+		return teamStarts.GetSubArray(team * (cellCount + 1), cellCount + 1).AsReadOnly();
+	}
+
+	private int CellIndex(float2 point)
+	{
+		int2 @int = CellOf(point);
+		return @int.y * size.x + @int.x;
+	}
+
+	private int2 CellOf(double2 point)
+	{
+		return (int2)math.clamp(math.floor((point - origin) / cellWidth), new double2(0), new double2(size.x - 1, size.y - 1));
+	}
+
+	public void Dispose()
+	{
+		if (teamRows.IsCreated)
+		{
+			teamRows.Dispose();
+		}
+		if (teamWriteHeads.IsCreated)
+		{
+			teamWriteHeads.Dispose();
+		}
+		if (teamStarts.IsCreated)
+		{
+			teamStarts.Dispose();
+		}
+		if (rows.IsCreated)
+		{
+			rows.Dispose();
+		}
+		if (writeHeads.IsCreated)
+		{
+			writeHeads.Dispose();
+		}
+		if (starts.IsCreated)
+		{
+			starts.Dispose();
+		}
+		positions = default(NativeArray<float2>.ReadOnly);
+	}
+}
 }

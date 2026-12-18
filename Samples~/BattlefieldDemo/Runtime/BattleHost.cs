@@ -151,6 +151,9 @@ namespace BattleScale.UnityHost
         private Material hitFlashMaterial;
         private BattleSimulation simulation;
         private BattlefieldMap map;
+        private BattlefieldMap wallMeshMap;
+        private Mesh wallMesh;
+        private readonly Plane[] viewPlanes = new Plane[6];
         private float elapsed;
         private float renderedInterpolationAlpha;
         private bool useRenderedInterpolation;
@@ -332,6 +335,7 @@ namespace BattleScale.UnityHost
             recordingDirectory = CommandArgument(args, "-recordFrames") ??
                 System.IO.Path.Combine(System.Environment.CurrentDirectory, "Builds", "BattleScale-frames");
             externalCapture = System.Array.IndexOf(args, "-recordExternal") >= 0;
+            cinematicMetrics = System.Array.IndexOf(args, "-recordCinematicMetrics") >= 0;
             if (!externalCapture)
                 System.IO.Directory.CreateDirectory(recordingDirectory);
             formationDiagnostics = System.Array.IndexOf(args, "-recordFormationDiagnostics") >= 0;
@@ -555,6 +559,7 @@ namespace BattleScale.UnityHost
             if (lowArcherMesh != null) Destroy(lowArcherMesh);
             if (lowGuardianMesh != null) Destroy(lowGuardianMesh);
             if (attackVisualMesh != null) Destroy(attackVisualMesh);
+            if (wallMesh != null) Destroy(wallMesh);
             if (slashMesh != null) Destroy(slashMesh);
             if (hitFlashMesh != null) Destroy(hitFlashMesh);
             if (treeMesh != null) Destroy(treeMesh);
@@ -745,11 +750,8 @@ namespace BattleScale.UnityHost
                 : elapsed / BattleSimulation.TickSeconds;
             // Extend the field beyond the simulation bounds so the oblique camera has visible depth behind the armies.
             DrawBox(groundMaterial, (map.Min + map.Max) * 0.5f, new float2(1200, 800), -0.5f, 1f);
-            foreach (var wall in map.Walls)
-            {
-                DrawBox(wallMaterial, (wall.Min + wall.Max) * 0.5f, wall.Max - wall.Min, 0.6f, 1.2f);
-                DrawWallCoping(wall);
-            }
+            DrawWalls();
+            GeometryUtility.CalculateFrustumPlanes(viewCamera, viewPlanes);
             DrawScenery();
 
             if (neighborhoodMaterial != null)
@@ -762,7 +764,7 @@ namespace BattleScale.UnityHost
             }
 
             Vector3 cameraPosition = viewCamera.transform.position;
-            float lodDistanceSquared = lodDistance * lodDistance;
+            int visibleUnits = 0;
             Quaternion blueDefaultFacing = Quaternion.Euler(0, 90, 0);
             Quaternion orangeDefaultFacing = Quaternion.Euler(0, -90, 0);
             for (int row = 0; row < frame.Positions.Length; row++)
@@ -771,6 +773,8 @@ namespace BattleScale.UnityHost
                 float2 position = math.lerp(frame.PreviousPositions[row], frame.Positions[row], alpha);
                 UnitKind kind = frame.GetUnitKind(row);
                 Vector3 world = new Vector3(position.x, 0, position.y);
+                bool visible = InView(world, 3.4f);
+                if (!visible && !scanVisualDeaths) continue;
                 long stableId = frame.GetStableUnitId(row);
                 bool flagBearer = kind == UnitKind.Infantry && stableId % 41 == 0;
                 float unitLodThreshold = lodDistance + LodDistanceVariation(stableId);
@@ -794,6 +798,8 @@ namespace BattleScale.UnityHost
                 }
                 if (scanVisualDeaths)
                     TrackVisualUnit(stableId, world, facing, kind, squad.Team);
+                if (!visible) continue;
+                visibleUnits++;
                 Matrix4x4 matrix = Matrix4x4.TRS(world, facing, Vector3.one);
                 if (lowDetail)
                 {
@@ -851,6 +857,7 @@ namespace BattleScale.UnityHost
             if (InspectingNeighbors && neighborhoodMaterial != null)
                 neighborhood.Draw(frame, unitMesh, neighborhoodMaterial);
             DrawDeathVisuals();
+            CaptureCinematicMetrics(frame, visibleUnits);
             DrawArrowProjectiles(frame, Mathf.Clamp01(useRenderedInterpolation
                 ? renderedInterpolationAlpha : elapsed / BattleSimulation.TickSeconds));
             DrawAttackTrails((frame.Tick + alpha) * BattleSimulation.TickSeconds);
@@ -1267,15 +1274,63 @@ namespace BattleScale.UnityHost
                 new Vector3(center.x, altitude, center.y), Quaternion.identity, new Vector3(size.x, height, size.y)));
         }
 
-        private void DrawWallCoping(BattlefieldWall wall)
+        private bool InView(Vector3 center, float radius)
         {
-            for (float z = wall.Min.y + 1f; z < wall.Max.y; z += 2.2f)
+            for (int i = 0; i < viewPlanes.Length; i++)
+                if (viewPlanes[i].GetDistanceToPoint(center) < -radius)
+                    return false;
+            return true;
+        }
+
+        private void DrawWalls()
+        {
+            if (map != wallMeshMap)
             {
-                DrawBox(wallMaterial, new float2(wall.Min.x - 0.35f, z), new float2(0.9f, 0.9f), 1.38f, 0.55f);
-                DrawBox(wallMaterial, new float2(wall.Max.x + 0.35f, z), new float2(0.9f, 0.9f), 1.38f, 0.55f);
+                wallMeshMap = map;
+                if (wallMesh != null) Destroy(wallMesh);
+                wallMesh = null;
+                var boxes = new List<CombineInstance>();
+                foreach (var wall in map.Walls)
+                {
+                    AddWallBox(boxes, (wall.Min + wall.Max) * 0.5f, wall.Max - wall.Min, 0.6f, 1.2f);
+                    for (float z = wall.Min.y + 1f; z < wall.Max.y; z += 2.2f)
+                    {
+                        AddWallBox(boxes, new float2(wall.Min.x - 0.35f, z), new float2(0.9f), 1.38f, 0.55f);
+                        AddWallBox(boxes, new float2(wall.Max.x + 0.35f, z), new float2(0.9f), 1.38f, 0.55f);
+                    }
+                    float mid = (wall.Min.x + wall.Max.x) * 0.5f;
+                    AddWallBox(boxes, new float2(mid, wall.Min.y), new float2(5, 1), 1.38f, 0.5f);
+                    AddWallBox(boxes, new float2(mid, wall.Max.y), new float2(5, 1), 1.38f, 0.5f);
+                }
+                if (boxes.Count > 0)
+                {
+                    wallMesh = new Mesh { name = "Combined battlefield walls", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                    wallMesh.CombineMeshes(boxes.ToArray());
+                    wallMesh.UploadMeshData(true);
+                }
             }
-            DrawBox(wallMaterial, new float2((wall.Min.x + wall.Max.x) * 0.5f, wall.Min.y), new float2(5.0f, 1.0f), 1.38f, 0.5f);
-            DrawBox(wallMaterial, new float2((wall.Min.x + wall.Max.x) * 0.5f, wall.Max.y), new float2(5.0f, 1.0f), 1.38f, 0.5f);
+            if (wallMesh != null)
+                Graphics.RenderMesh(new RenderParams(wallMaterial), wallMesh, 0, Matrix4x4.identity);
+        }
+
+        private void AddWallBox(List<CombineInstance> boxes, float2 center, float2 size, float altitude, float height)
+        {
+            boxes.Add(new CombineInstance
+            {
+                mesh = unitMesh,
+                transform = Matrix4x4.TRS(new Vector3(center.x, altitude, center.y),
+                    Quaternion.identity, new Vector3(size.x, height, size.y))
+            });
+        }
+
+        private bool cinematicMetrics;
+        private long lastCinematicLogTick;
+
+        private void CaptureCinematicMetrics(BattleFrame frame, int visible)
+        {
+            if (!cinematicMetrics || frame.Tick < lastCinematicLogTick + 20) return;
+            lastCinematicLogTick = frame.Tick;
+            Debug.Log($"Cinematic tick={frame.Tick} fps={1000f / hudFrameMilliseconds:F1} visible={visible} alive={frame.Positions.Length}");
         }
 
         private void DrawScenery()
@@ -1816,7 +1871,10 @@ namespace BattleScale.UnityHost
                 if (distance < 0.001f) continue;
                 float progress = 1f - (arrow.ImpactTick - frame.Tick - alpha) / Arrow.FlightTicks;
                 float tail = Mathf.Max(0f, progress - 2.2f / distance);
-                AddAttackSegment(shot.Team, ProjectilePoint(shot, tail), ProjectilePoint(shot, progress), 0.035f);
+                Vector3 start = ProjectilePoint(shot, tail);
+                Vector3 end = ProjectilePoint(shot, progress);
+                if (InView((start + end) * 0.5f, (start - end).magnitude * 0.5f + 0.1f))
+                    AddAttackSegment(shot.Team, start, end, 0.035f);
             }
 
             foreach (float2 hit in frame.ArrowHits)

@@ -1,0 +1,111 @@
+Phase tick=20 target=0.16 preferred=1.99 choose=2.56 closure=0.91 recovery=0.04 commit=0.31 combat=0.30 other=1.30
+Reserves tick=20 alive=10000 spawned=0 through=0 arrows=0 hits=0
+Cinematic tick=20 fps=329.9 visible=5670 alive=10000
+Phase tick=40 target=0.28 preferred=1.92 choose=3.39 closure=1.84 recovery=0.04 commit=0.20 combat=0.34 other=1.30
+Reserves tick=40 alive=9998 spawned=0 through=0 arrows=627 hits=0
+Cinematic tick=40 fps=349.9 visible=6273 alive=9998
+Phase tick=60 target=2.83 preferred=2.11 choose=3.56 closure=1.73 recovery=0.05 commit=0.20 combat=0.39 other=1.25
+Reserves tick=60 alive=9990 spawned=150 through=0 arrows=877 hits=11
+Cinematic tick=60 fps=329.7 visible=6690 alive=9990
+Phase tick=80 target=1.09 preferred=1.90 choose=1.66 closure=1.44 recovery=0.21 commit=0.20 combat=0.35 other=1.30
+Reserves tick=80 alive=9988 spawned=200 through=0 arrows=736 hits=3
+Cinematic tick=80 fps=308.4 visible=6891 alive=9988
+Phase tick=100 target=1.54 preferred=1.95 choose=1.93 closure=1.45 recovery=0.53 commit=0.20 combat=0.36 other=1.54
+Reserves tick=100 alive=9985 spawned=300 through=0 arrows=756 hits=14
+Cinematic tick=100 fps=265.6 visible=8853 alive=9985
+Phase tick=120 target=1.31 preferred=1.92 choose=2.10 closure=1.60 recovery=0.96 commit=0.20 combat=0.43 other=1.78
+Reserves tick=120 alive=10000 spawned=400 through=102 arrows=954 hits=8
+Cinematic tick=120 fps=258.7 visible=9911 alive=10000
+Phase tick=140 target=0.31 preferred=1.94 choose=1.68 closure=1.38 recovery=1.40 commit=0.23 combat=0.35 other=1.54
+Reserves tick=140 alive=9990 spawned=500 through=185 arrows=968 hits=6
+Cinematic tick=140 fps=252.9 visible=9990 alive=9990
+Phase tick=160 target=1.36 preferred=1.96 choose=1.52 closure=1.24 recovery=1.62 commit=0.20 combat=0.35 other=1.47
+Reserves tick=160 alive=9980 spawned=600 through=281 arrows=900 hits=11
+Cinematic tick=160 fps=271.4 visible=9980 alive=9980
+Phase tick=180 target=1.95 preferred=2.00 choose=1.94 closure=1.39 recovery=1.76 commit=0.20 combat=0.35 other=1.33
+Reserves tick=180 alive=9984 spawned=700 through=391 arrows=875 hits=11
+Cinematic tick=180 fps=270.8 visible=9984 alive=9984
+Phase tick=200 target=3.01 preferred=2.02 choose=2.23 closure=1.57 recovery=1.81 commit=0.20 combat=0.35 other=1.31
+Reserves tick=200 alive=9988 spawned=800 through=491 arrows=791 hits=24
+Cinematic tick=200 fps=263.2 visible=9276 alive=9988
+Phase tick=220 target=1.44 preferred=2.00 choose=1.85 closure=1.38 recovery=2.02 commit=0.20 combat=0.36 other=1.32
+Reserves tick=220 alive=9993 spawned=900 through=588 arrows=845 hits=24
+Cinematic tick=220 fps=332.9 visible=3084 alive=9993
+Phase tick=240 target=1.00 preferred=2.01 choose=1.51 closure=1.16 recovery=2.25 commit=0.20 combat=0.35 other=1.81
+Reserves tick=240 alive=9996 spawned=1000 through=690 arrows=1020 hits=29
+Cinematic tick=240 fps=496.6 visible=720 alive=9996
+Phase tick=260 target=0.22 preferred=1.95 choose=1.84 closure=1.36 recovery=2.25 commit=0.22 combat=0.48 other=1.32
+Reserves tick=260 alive=9968 spawned=1075 through=789 arrows=1049 hits=10
+Cinematic tick=260 fps=492.3 visible=747 alive=9968
+Phase tick=280 target=0.82 preferred=1.95 choose=1.53 closure=1.20 recovery=2.30 commit=0.20 combat=0.33 other=1.30
+Reserves tick=280 alive=9987 spawned=1200 through=889 arrows=1015 hits=9
+Cinematic tick=280 fps=510.5 visible=774 alive=9987
+Phase tick=300 target=1.29 preferred=1.96 choose=2.37 closure=1.49 recovery=2.38 commit=0.20 combat=0.32 other=1.33
+Reserves tick=300 alive=9968 spawned=1300 through=987 arrows=1004 hits=16
+Cinematic tick=300 fps=517.0 visible=866 alive=9968
+Phase tick=320 target=2.21 preferred=1.95 choose=1.85 closure=1.39 recovery=2.34 commit=0.20 combat=0.33 other=1.34
+Reserves tick=320 alive=9985 spawned=1425 through=1085 arrows=914 hits=16
+Cinematic tick=320 fps=501.1 visible=889 alive=9985
+Phase tick=340 target=2.20 preferred=1.96 choose=2.36 closure=1.64 recovery=2.29 commit=0.20 combat=0.33 other=1.31
+Reserves tick=340 alive=9972 spawned=1500 through=1187 arrows=925 hits=27
+Cinematic tick=340 fps=491.0 visible=1532 alive=9972
+Phase tick=360 target=1.81 preferred=1.96 choose=1.70 closure=1.20 recovery=2.33 commit=0.20 combat=0.38 other=1.31
+Reserves tick=360 alive=9975 spawned=1600 through=1300 arrows=1074 hits=19
+Cinematic tick=360 fps=435.2 visible=3042 alive=9975
+Phase tick=380 target=1.60 preferred=2.06 choose=1.91 closure=1.36 recovery=2.36 commit=0.20 combat=0.30 other=1.34
+Reserves tick=380 alive=9992 spawned=1725 through=1409 arrows=1148 hits=12
+Cinematic tick=380 fps=381.4 visible=4124 alive=9992
+Phase tick=400 target=1.17 preferred=2.02 choose=1.81 closure=1.41 recovery=2.51 commit=0.20 combat=0.31 other=1.54
+Reserves tick=400 alive=9996 spawned=1825 through=1506 arrows=1104 hits=15
+Cinematic tick=400 fps=375.0 visible=4397 alive=9996
+Phase tick=420 target=1.14 preferred=2.20 choose=1.69 closure=1.15 recovery=2.65 commit=0.20 combat=0.30 other=1.57
+Reserves tick=420 alive=9999 spawned=1925 through=1605 arrows=1055 hits=4
+Cinematic tick=420 fps=327.8 visible=5259 alive=9999
+Phase tick=440 target=0.80 preferred=1.95 choose=1.59 closure=0.99 recovery=2.72 commit=0.20 combat=0.31 other=1.30
+Reserves tick=440 alive=9963 spawned=1975 through=1711 arrows=954 hits=17
+Cinematic tick=440 fps=305.8 visible=5718 alive=9963
+Phase tick=460 target=1.39 preferred=1.95 choose=1.75 closure=1.28 recovery=2.73 commit=0.21 combat=0.30 other=1.30
+Reserves tick=460 alive=9965 spawned=2075 through=1807 arrows=958 hits=23
+Cinematic tick=460 fps=323.6 visible=5741 alive=9965
+Phase tick=480 target=1.41 preferred=1.96 choose=1.48 closure=1.08 recovery=2.67 commit=0.20 combat=0.29 other=1.29
+Reserves tick=480 alive=9969 spawned=2175 through=1900 arrows=1158 hits=29
+Cinematic tick=480 fps=300.6 visible=5472 alive=9969
+Phase tick=500 target=0.96 preferred=1.97 choose=1.85 closure=1.06 recovery=2.64 commit=0.20 combat=0.28 other=1.30
+Reserves tick=500 alive=9969 spawned=2275 through=1983 arrows=1172 hits=7
+Cinematic tick=500 fps=340.8 visible=4815 alive=9969
+Phase tick=520 target=0.60 preferred=2.21 choose=2.26 closure=1.53 recovery=2.75 commit=0.20 combat=0.27 other=1.31
+Reserves tick=520 alive=9974 spawned=2375 through=2082 arrows=1126 hits=10
+Cinematic tick=520 fps=352.6 visible=4429 alive=9974
+Phase tick=540 target=0.40 preferred=2.23 choose=1.83 closure=1.25 recovery=2.74 commit=0.20 combat=0.27 other=1.35
+Reserves tick=540 alive=9975 spawned=2475 through=2183 arrows=1133 hits=5
+Cinematic tick=540 fps=317.9 visible=6013 alive=9975
+Phase tick=560 target=1.39 preferred=1.97 choose=1.70 closure=1.03 recovery=2.92 commit=0.20 combat=0.28 other=1.31
+Reserves tick=560 alive=9986 spawned=2575 through=2280 arrows=1021 hits=13
+Cinematic tick=560 fps=277.2 visible=9015 alive=9986
+Phase tick=580 target=0.90 preferred=2.34 choose=2.12 closure=1.49 recovery=2.96 commit=0.20 combat=0.29 other=1.57
+Reserves tick=580 alive=9992 spawned=2675 through=2371 arrows=988 hits=40
+Cinematic tick=580 fps=248.3 visible=9989 alive=9992
+Phase tick=600 target=0.93 preferred=1.98 choose=1.57 closure=1.00 recovery=3.10 commit=0.20 combat=0.27 other=1.36
+Reserves tick=600 alive=9975 spawned=2750 through=2470 arrows=1104 hits=31
+Cinematic tick=600 fps=255.8 visible=9975 alive=9975
+Phase tick=620 target=1.29 preferred=1.98 choose=1.88 closure=1.24 recovery=3.11 commit=0.20 combat=0.26 other=1.34
+Reserves tick=620 alive=9976 spawned=2850 through=2562 arrows=1242 hits=8
+Cinematic tick=620 fps=257.9 visible=9976 alive=9976
+Phase tick=640 target=1.52 preferred=1.98 choose=1.52 closure=1.05 recovery=3.16 commit=0.20 combat=0.26 other=1.58
+Reserves tick=640 alive=9982 spawned=2950 through=2656 arrows=1195 hits=15
+Cinematic tick=640 fps=260.9 visible=9982 alive=9982
+Phase tick=660 target=1.62 preferred=1.99 choose=1.59 closure=0.96 recovery=3.26 commit=0.20 combat=0.26 other=1.42
+Reserves tick=660 alive=9996 spawned=3075 through=2755 arrows=1164 hits=15
+Cinematic tick=660 fps=261.4 visible=9996 alive=9996
+Phase tick=680 target=1.70 preferred=1.99 choose=1.72 closure=1.09 recovery=3.34 commit=0.20 combat=0.26 other=1.32
+Reserves tick=680 alive=9957 spawned=3125 through=2848 arrows=1084 hits=19
+Cinematic tick=680 fps=255.7 visible=9957 alive=9957
+Phase tick=700 target=1.21 preferred=2.11 choose=1.96 closure=1.27 recovery=3.44 commit=0.20 combat=0.26 other=1.47
+Reserves tick=700 alive=9964 spawned=3225 through=2945 arrows=1060 hits=16
+Cinematic tick=700 fps=257.8 visible=9964 alive=9964
+Phase tick=720 target=1.96 preferred=2.25 choose=3.23 closure=1.77 recovery=3.42 commit=0.22 combat=0.24 other=1.29
+Reserves tick=720 alive=9966 spawned=3325 through=3053 arrows=1302 hits=18
+Cinematic tick=720 fps=253.9 visible=9966 alive=9966
+Phase tick=740 target=1.42 preferred=1.99 choose=1.52 closure=0.95 recovery=3.54 commit=0.20 combat=0.23 other=1.32
+Reserves tick=740 alive=9977 spawned=3425 through=3142 arrows=1311 hits=17
+Cinematic tick=740 fps=255.2 visible=9977 alive=9977

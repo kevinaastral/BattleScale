@@ -15,9 +15,9 @@ RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
   m_Fog: 1
-  m_FogColor: {r: 0.48, g: 0.57, b: 0.59, a: 1}
+  m_FogColor: {r: 0.011765, g: 0.043137, b: 0.129412, a: 1}
   m_FogMode: 3
-  m_FogDensity: 0.0025
+  m_FogDensity: 0.0012
   m_LinearFogStart: 85
   m_LinearFogEnd: 320
   m_AmbientSkyColor: {r: 0.212, g: 0.227, b: 0.259, a: 1}
@@ -157,7 +157,7 @@ Camera:
   m_Enabled: 1
   serializedVersion: 2
   m_ClearFlags: 2
-  m_BackGroundColor: {r: 0.48, g: 0.57, b: 0.59, a: 1}
+  m_BackGroundColor: {r: 0.011765, g: 0.043137, b: 0.129412, a: 1}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
   m_FOVAxisMode: 0
@@ -206,13 +206,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 330585543}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.2412, y: 0.0759, z: -0.0191, w: 0.9693}
+  m_LocalRotation: {x: 0.3812, y: 0.0725, z: -0.0300, w: 0.9210}
   m_LocalPosition: {x: -14, y: 50, z: -91}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 45, y: 9, z: 0}
 --- !u!114 &330585547
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -225,7 +225,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a79441f348de89743a2939f4d699eac1, type: 3}
   m_Name:
   m_EditorClassIdentifier:
-  m_RenderShadows: 1
+  m_RenderShadows: 0
   m_RequiresDepthTextureOption: 2
   m_RequiresOpaqueTextureOption: 2
   m_CameraType: 0
@@ -292,7 +292,7 @@ Light:
   m_InnerSpotAngle: 21.80208
   m_CookieSize: 10
   m_Shadows:
-    m_Type: 2
+    m_Type: 0
     m_Resolution: -1
     m_CustomResolution: -1
     m_Strength: 1
@@ -450,3 +450,5 @@ MonoBehaviour:
   groundMaterial: {fileID: 2100000, guid: d17a152807524903bdbb213984886067, type: 2}
   neighborhoodMaterial: {fileID: 2100000, guid: 1d26ca265043467094e38291cf9cd8b4, type: 2}
   wallMaterial: {fileID: 2100000, guid: c2e4c80e46c74e009c5de8f718f53496, type: 2}
+  mountainMaterialAsset: {fileID: 2100000, guid: 0fd31f5685994d7ca5ccbb0665b4915e, type: 2}
+  mountainWireMaterialAsset: {fileID: 2100000, guid: 4a355ea76de14c7f87c4607cf6a537f2, type: 2}

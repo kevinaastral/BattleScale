@@ -1,14 +1,12 @@
 # BattleScale
 
-![BattleScale 10,000-unit 3D battle showing live frame rate, unit counts, and combat](Documentation~/media/BattleScale-battle-demo.gif)
+[![BattleScale front line in the live Unity Player](Documentation~/media/orca/cover.webp)](https://raw.githubusercontent.com/kevinaastral/BattleScale/main/Documentation~/media/orca/BattleScale-10k.mp4)
 
-The GIF above is a 16.1-second accelerated view of the 10,000-unit battle, showing the live HUD frame rate, frame time, and Tick timing. The captioned project overview below runs for 85.48 seconds, slows the full battle for inspection, and adds feature and performance evidence cards.
+**[Watch the 30-second battle in 1080p](https://raw.githubusercontent.com/kevinaastral/BattleScale/main/Documentation~/media/orca/BattleScale-10k.mp4)** · [Performance data](Documentation~/performance/orca/README.md)
 
-### Captioned project overview
+The demo opens with 5,000 units per side. At 0:12, watch a 5×5 infantry wave compress at a gate and spread out again. At 0:23, the camera follows spear thrusts, sword sweeps and arrows at the front. The video plays at real speed at 30 fps. The HUD reports the live Player frame rate.
 
-![Captioned BattleScale project overview with slowed battle playback, system features, and benchmark limits](Documentation~/media/BattleScale-demo-90s-captioned.gif)
-
-BattleScale is a Unity package and engineering portfolio project for large, player-commanded RTS armies. The reusable package contains a focused simulation core: a dense native unit store, formation movement, shared A* routes, a uniform spatial grid, ORCA local avoidance, swept collision checks, combat, and deterministic Edit Mode tests.
+BattleScale is a reusable Unity Package Manager package and engineering portfolio project for simulating large, player-commanded RTS armies. Its focused C# simulation core uses an ECS-inspired, fixed-layout `NativeArray<T>` store with dense rows and generation-checked local handles. It implements formation movement, shared A* routes, uniform-grid queries, ORCA local avoidance, swept collision checks, combat, and Edit Mode tests. It is a purpose-built simulation package, not a general-purpose ECS framework.
 
 The repository itself is the Unity Package Manager package. It does not contain a Unity project, generated Library data, or project-specific rendering settings. An optional battlefield sample supplies a scene and Unity host without adding those assets to every project's imported package.
 
@@ -67,21 +65,21 @@ public sealed class BattleScaleQuickStart : MonoBehaviour
 
 ## Optional battlefield sample
 
-The sample starts a battle between two 5,000-unit armies on an original low-poly 3D field. An oblique perspective camera shows infantry, archers, and Guardian formations across the battlefield. It reports live frame and simulation timing in a permanent large HUD, and draws units in instanced batches using meshes generated in C# with distance-based LOD.
+The sample starts a 5,000-versus-5,000 battle on an original low-poly 3D field. Its 45° oblique camera frames the infantry, archers, and Guardian formations; a compact HUD shows live frame, Tick, grid, and troop statistics. Units and scenery use instanced batches, generated low-poly meshes, and distance-based LOD.
 
 The core package has no rendering or input-system dependency. To import the playable sample, first add the Input System, the built-in Screen Capture module (`com.unity.modules.screencapture`), and Universal Render Pipeline to the host project. Use a URP project template, or assign a URP Pipeline Asset under **Project Settings → Graphics** and **Project Settings → Quality**. Set **Project Settings → Player → Active Input Handling** to **Input System Package (New)** or **Both**, then select **BattleScale → Samples → Battlefield Demo → Import** in Package Manager. The sample includes the scene, controls, combat display, and benchmark entry point. If the sample is already installed, update the package, then reimport the sample to get the new scene.
 
-Open `Assets/Samples/BattleScale/<package-version>/Battlefield Demo/Scenes/Battlefield.unity` after import. It starts with 10,000 units, 5,000 per team. Left-click selects and drag-box selects squads; Shift adds/toggles a selection. Quick right-click moves, right-drag rotates, middle-drag/WASD pans, and the wheel zooms. Space pauses, Period steps, `B` resets the 10,000-unit Guardian battle, `G` starts the gate scenario, `F2` opens the camera/LOD settings, and `M` toggles the minimap. Full setup details are in [the sample README](Samples~/BattlefieldDemo/README.md).
+Open `Assets/Samples/BattleScale/<package-version>/Battlefield Demo/Scenes/Battlefield.unity` after import. It starts with 10,000 units, 5,000 per team. Left-click selects squads; drag-box selects and Shift adds/toggles selections. Quick right-click moves, right-drag rotates, middle-drag/WASD pans, and the wheel zooms. `Space` pauses, `Period` steps while paused, `B` resets the battle, `M` toggles the minimap, `C` plays the optional 30-second camera sequence, and `F1`/`F2`/`F3` select Showcase/Profiler/Clean HUD modes. `F4` opens camera/LOD settings. Full setup details are in [the sample README](Samples~/BattlefieldDemo/README.md).
 
 ## What this repository demonstrates
 
 - A purpose-built ECS-style store with contiguous `NativeArray<T>` columns, generation-checked local handles, and swap-back removal.
 - RTS-style squad movement: keep formation in open space, weave around moving interference, queue at narrow passages, and reform at the destination.
 - ORCA velocity selection, spatial-grid neighborhoods, swept collision checks, and recovery for blocked agents.
-- Infantry, archer, and Guardian combat with range, cooldowns, direct armor mitigation, same-tick damage, casualty removal, and a battle outcome.
+- Infantry, archer, and Guardian combat with range, cooldowns, direct armor mitigation, simultaneous damage resolution, predicted arrow landings and casualty removal. The sample replenishes 25 casualties at a time up to 5,000 per team. Battles without reinforcement lanes end when the final shots resolve.
 - A visible Tick order, a narrow public substitution boundary, Edit Mode regression coverage, and archived benchmark data.
 
-BattleScale has progressed beyond its first M0–M3 package delivery through M9 combat, performance, and presentation work. The [roadmap](Documentation~/project-roadmap.md) separates completed evidence from remaining work, including the deferred GameObject-versus-instancing comparison and the separate Windows release publication. This README includes both a 16.1-second 10,000-unit battle GIF and an 85.48-second captioned project overview. The 10,000-unit fixed-control result remains a movement-only measurement with rendering and combat disabled; its archived Tick P95 is 55.17 ms, above the 50 ms budget for 20 Hz. Other workload results use their own configurations and are not interchangeable with that control.
+BattleScale has progressed beyond its first M0–M3 package delivery through combat, performance, and presentation work. The [roadmap](Documentation~/project-roadmap.md) separates completed evidence from remaining work, including the deferred GameObject-versus-instancing comparison and separate Windows release publication. The [reinforcement benchmark](Documentation~/performance/orca/README.md) includes raw samples and limitations. Earlier captures remain available as [an accelerated 10k battle excerpt](Documentation~/media/BattleScale-battle-demo.gif) and [a captioned project overview](Documentation~/media/BattleScale-demo-90s-captioned.gif). The 10,000-unit fixed-control result remains a movement-only measurement with rendering and combat disabled; its archived Tick P95 is 55.17 ms, above the 50 ms budget for 20 Hz. Other workload results use their own configurations and are not interchangeable with that control.
 
 ## Tests and measurements
 
@@ -101,7 +99,7 @@ Raw samples, machine details, and the archived test result are in [the performan
 Runtime/                         Reusable simulation API and systems
 Tests/Runtime/                   Package Edit Mode tests
 Samples~/BattlefieldDemo/        Optional scene, Unity host, and controls
-Documentation~/                  Design, roadmap, GIF, and benchmark evidence
+Documentation~/                  Design, roadmap, recordings, screenshots, and benchmark evidence
 package.json                     Unity Package Manager metadata
 LICENSE                          MIT license for BattleScale-authored repository content
 ```

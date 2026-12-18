@@ -42,31 +42,54 @@ namespace BattleScale.Tests
         }
 
         [Test]
-        public void ArchersApproachTheirRangeBeforeFiringAndRespectCooldown()
+        public void ArchersApproachThenDamageOnlyOnArrival()
+        {
+            using var battle = new BattleSimulation(new[]
+            {
+                new SquadSpawn(0, new float2(-17, 0), 1, 1, 1, UnitKind.Archer),
+                new SquadSpawn(1, new float2(17, 0), 1, 1, 1, UnitKind.Archer)
+            });
+            Assert.That(battle.StartBattle(), Is.True);
+            battle.Step();
+            Assert.That(battle.ReadFrame().Attacks.Length, Is.Zero);
+            for (int i = 0; i < 10 && battle.ReadFrame().Attacks.Length == 0; i++) battle.Step();
+            Assert.That(battle.ReadFrame().ArrowCount, Is.EqualTo(2));
+            Assert.That(battle.ReadFrame().GetUnitHealth(0), Is.EqualTo(60));
+        }
+
+        [Test]
+        public void StationaryVolleyHitsOnTickTwentyAndFiresAgainOnTickTwentyFour()
         {
             using var battle = new BattleSimulation(new[]
             {
                 new SquadSpawn(0, new float2(-5, 0), 1, 1, 1, UnitKind.Archer),
                 new SquadSpawn(1, new float2(5, 0), 1, 1, 1, UnitKind.Archer)
             });
-            Assert.That(battle.StartBattle(), Is.True);
-
-            battle.Step();
-            var outsideRange = battle.ReadFrame();
-            Assert.That(outsideRange.Attacks.Length, Is.Zero);
-            Assert.That(outsideRange.GetUnitHealth(0), Is.EqualTo(60));
-
-            battle.Step();
-            var firstVolley = battle.ReadFrame();
-            Assert.That(firstVolley.Attacks.Length, Is.EqualTo(2));
-            Assert.That(firstVolley.GetUnitHealth(0), Is.EqualTo(45));
-            for (int tick = 0; tick < 23; tick++)
+            battle.StartBattle();
+            for (int age = 0; age <= 24; age++)
             {
                 battle.Step();
-                Assert.That(battle.ReadFrame().Attacks.Length, Is.Zero);
+                var frame = battle.ReadFrame();
+                Assert.That(frame.Attacks.Length, Is.EqualTo(age % 24 == 0 ? 2 : 0));
+                Assert.That(frame.ArrowHits.Length, Is.EqualTo(age == 20 ? 2 : 0));
+                Assert.That(frame.GetUnitHealth(0), Is.EqualTo(age < 20 ? 60 : 45));
             }
-            battle.Step();
-            Assert.That(battle.ReadFrame().GetUnitHealth(0), Is.EqualTo(30));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DepartedTargetCanDodgeOrBeReplacedAtImpact(bool replacement)
+        {
+            using var c = new CombatHarness(new[] { new float2(-5, 0), float2.zero, new float2(1.1f, 0) },
+                new[] { 0, 1, 1 });
+            var shots = c.Store.Projectiles;
+            shots.Launch(new float2(-5, 0), new float2(-1, 0), new float2(1, 0), 0, 15, 0);
+            c.Store.CommitMotion(1, new float2(-0.8f, 0), default);
+            if (replacement) c.Store.CommitMotion(2, new float2(0.51f, 0), default);
+            var damage = new float[3];
+            shots.ResolveDue(20, c.Store, c.Grid, damage);
+            Assert.That(damage, Is.EqualTo(new float[] { 0, 0, replacement ? 15 : 0 }));
+            Assert.That(shots.Count, Is.Zero);
         }
 
         [Test]
@@ -190,7 +213,7 @@ namespace BattleScale.Tests
             Assert.That(battle.StartBattle(), Is.True);
 
             BattleFrame frame = battle.ReadFrame();
-            for (int tick = 0; tick < 20 && frame.Outcome == BattleOutcome.Ongoing; tick++)
+            for (int tick = 0; tick < 300 && frame.Outcome == BattleOutcome.Ongoing; tick++)
             {
                 battle.Step();
                 frame = battle.ReadFrame();
@@ -343,7 +366,7 @@ namespace BattleScale.Tests
             for (int tick = 0; tick < volleys * 24; tick++)
             {
                 combat.Prepare(tick);
-                combat.System.Resolve(combat.Store, combat.SquadFrames, combat.LivingUnits);
+                combat.System.Resolve(combat.Store, combat.SquadFrames, combat.LivingUnits, combat.Grid, tick);
                 combat.Grid.Rebuild(combat.Store.Positions, combat.Store.Formations, combat.SquadFrames);
             }
             return combat.Store.Count > 4 ? combat.Store.Combat[4].Health : 0;
@@ -409,6 +432,7 @@ namespace BattleScale.Tests
 
             public void Dispose()
             {
+                System.Dispose();
                 Grid.Dispose();
                 Store.Dispose();
             }

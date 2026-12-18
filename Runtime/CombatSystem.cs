@@ -304,7 +304,7 @@ internal sealed class CombatSystem : IDisposable
 		int num = slotByRow[row];
 		long num2 = nextSearchTickBySlot[num];
 		int targetRow = -1;
-		if (squadInput.Eligible)
+		if (squadInput.Eligible && formations[row].Lane == 0)
 		{
 			value.CooldownTicks = math.max(0, value.CooldownTicks - 1);
 			UnitStats unitStats = statsByKind[(int)kinds[row]];
@@ -413,8 +413,10 @@ internal sealed class CombatSystem : IDisposable
 		return num2;
 	}
 
-	public void Resolve(UnitStore units, SquadFrame[] squads, int[] livingUnits)
+	public void Resolve(UnitStore units, SquadFrame[] squads, int[] livingUnits, UnitSpatialGrid grid, long tick)
 	{
+		Array.Clear(damage, 0, units.Count);
+		units.Projectiles.ResolveDue(tick, units, grid, damage);
 		if (Outcome != BattleOutcome.Ongoing)
 		{
 			return;
@@ -423,7 +425,7 @@ internal sealed class CombatSystem : IDisposable
 		NativeArray<FormationSlot>.ReadOnly formations = units.Formations;
 		NativeArray<UnitKind>.ReadOnly kinds = units.Kinds;
 		NativeArray<CombatState> combat = units.Combat;
-		Array.Clear(damage, 0, units.Count);
+		var velocities = units.Velocities;
 		for (int i = 0; i < units.Count; i++)
 		{
 			if (!hasTarget[i])
@@ -438,8 +440,17 @@ internal sealed class CombatSystem : IDisposable
 				UnitStats unitStats = UnitStats.For(kinds[i]);
 				if (team != team2 && !(math.distancesq(positions[i], positions[row]) > unitStats.Range * unitStats.Range))
 				{
-					attacks[attackCount++] = new AttackEvent(positions[i], positions[row], unitStats.Damage, team, kinds[i]);
-					damage[row] += DamageAfterArmor(unitStats.Damage, UnitStats.For(kinds[row]).Armor);
+					if (kinds[i] == UnitKind.Archer)
+					{
+						attacks[attackCount++] = units.Projectiles.Launch(positions[i], positions[row], velocities[row], team, unitStats.Damage, tick);
+					}
+					else
+					{
+						var attacker = units.GetEntityAtRow(i);
+						long id = ((long)attacker.Generation << 32) | (uint)attacker.Slot;
+						attacks[attackCount++] = new AttackEvent(positions[i], positions[row], unitStats.Damage, team, kinds[i], id);
+						damage[row] += DamageAfterArmor(unitStats.Damage, UnitStats.For(kinds[row]).Armor);
+					}
 					value.CooldownTicks = unitStats.CooldownTicks;
 					combat[i] = value;
 				}
@@ -471,6 +482,8 @@ internal sealed class CombatSystem : IDisposable
 				}
 			}
 		}
+		// A final volley can still turn a victory into a draw.
+		if (units.Projectiles.Count > 0 && (livingUnits[0] == 0 || livingUnits[1] == 0)) return;
 		if (livingUnits[0] == 0 && livingUnits[1] == 0)
 		{
 			Outcome = BattleOutcome.Draw;

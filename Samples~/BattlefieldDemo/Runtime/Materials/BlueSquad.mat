@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: BlueSquad
-  m_Shader: {fileID: 4800000, guid: 933532a4fcc9baf4fa0491de14d08ed7, type: 3}
+  m_Shader: {fileID: 4800000, guid: 3a8c49e4cbbd49f18cf2fd9a978849a7, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -27,7 +27,8 @@ Material:
     m_Floats:
     - _Smoothness: 0.18
     m_Colors:
-    - _BaseColor: {r: 0.08, g: 0.47, b: 0.95, a: 1}
+    - _BaseColor: {r: 0.070588, g: 0.392157, b: 1, a: 1}
+    - _AccentColor: {r: 0.572549, g: 0.862745, b: 1, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &2805443533960537105

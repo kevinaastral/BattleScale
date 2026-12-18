@@ -31,7 +31,7 @@ internal readonly struct UnitStats
 		return kind switch
 		{
 			UnitKind.Infantry => new UnitStats(100f, 0f, 20f, 1.4f, 16, 32f), 
-			UnitKind.Archer => new UnitStats(60f, 0f, 15f, 8f, 24, 32f), 
+			UnitKind.Archer => new UnitStats(60f, 0f, 15f, 32f, 24, 80f),
 			UnitKind.Guardian => new UnitStats(180f, 6f, 24f, 1.4f, 20, 32f), 
 			_ => throw new ArgumentOutOfRangeException("kind"), 
 		};

@@ -1,0 +1,72 @@
+Phase tick=20 target=0.22 preferred=2.82 choose=1.66 closure=0.82 recovery=0.04 commit=0.37 combat=0.49 other=1.85
+Reserves tick=20 alive=10000 spawned=0 through=0 arrows=0 hits=0
+Phase tick=40 target=0.38 preferred=2.21 choose=2.45 closure=1.63 recovery=0.05 commit=0.28 combat=0.51 other=1.77
+Reserves tick=40 alive=9998 spawned=0 through=0 arrows=627 hits=0
+Phase tick=60 target=2.07 preferred=2.18 choose=1.85 closure=1.27 recovery=0.06 commit=0.29 combat=0.45 other=1.47
+Reserves tick=60 alive=9990 spawned=150 through=0 arrows=877 hits=11
+Phase tick=80 target=0.90 preferred=2.57 choose=1.86 closure=1.94 recovery=0.25 commit=0.30 combat=0.47 other=1.58
+Reserves tick=80 alive=9988 spawned=200 through=0 arrows=736 hits=3
+Phase tick=100 target=1.32 preferred=2.32 choose=1.83 closure=1.78 recovery=0.59 commit=0.28 combat=0.48 other=1.79
+Reserves tick=100 alive=9985 spawned=300 through=0 arrows=756 hits=14
+Phase tick=120 target=1.14 preferred=2.26 choose=1.66 closure=2.11 recovery=1.40 commit=0.31 combat=0.47 other=2.38
+Reserves tick=120 alive=10000 spawned=400 through=102 arrows=954 hits=8
+Phase tick=140 target=0.37 preferred=2.23 choose=1.66 closure=1.66 recovery=1.64 commit=0.28 combat=0.47 other=1.78
+Reserves tick=140 alive=9990 spawned=500 through=185 arrows=968 hits=6
+Phase tick=160 target=1.37 preferred=2.25 choose=1.70 closure=1.83 recovery=1.92 commit=0.30 combat=0.55 other=1.81
+Reserves tick=160 alive=9980 spawned=600 through=281 arrows=900 hits=11
+Phase tick=180 target=1.63 preferred=2.27 choose=1.62 closure=1.77 recovery=3.39 commit=0.36 combat=0.58 other=1.80
+Reserves tick=180 alive=9984 spawned=700 through=391 arrows=875 hits=11
+Phase tick=200 target=1.87 preferred=2.28 choose=1.70 closure=1.60 recovery=2.10 commit=0.30 combat=0.59 other=1.51
+Reserves tick=200 alive=9988 spawned=800 through=491 arrows=791 hits=24
+Phase tick=220 target=1.83 preferred=2.24 choose=1.63 closure=1.67 recovery=2.36 commit=0.29 combat=0.49 other=1.56
+Reserves tick=220 alive=9993 spawned=900 through=588 arrows=845 hits=24
+Phase tick=240 target=1.23 preferred=2.37 choose=1.86 closure=1.56 recovery=2.58 commit=0.34 combat=0.54 other=2.03
+Reserves tick=240 alive=9996 spawned=1000 through=690 arrows=1020 hits=29
+Phase tick=260 target=0.30 preferred=2.29 choose=1.62 closure=1.64 recovery=2.63 commit=0.30 combat=0.51 other=1.54
+Reserves tick=260 alive=9968 spawned=1075 through=789 arrows=1049 hits=10
+Phase tick=280 target=0.71 preferred=2.36 choose=1.63 closure=1.85 recovery=2.76 commit=0.30 combat=0.44 other=1.49
+Reserves tick=280 alive=9987 spawned=1200 through=889 arrows=1015 hits=9
+Phase tick=300 target=1.10 preferred=2.23 choose=1.76 closure=1.51 recovery=2.94 commit=0.31 combat=0.53 other=1.74
+Reserves tick=300 alive=9968 spawned=1300 through=987 arrows=1004 hits=16
+Phase tick=320 target=2.40 preferred=2.35 choose=1.75 closure=1.56 recovery=2.68 commit=0.29 combat=0.45 other=1.51
+Reserves tick=320 alive=9985 spawned=1425 through=1085 arrows=914 hits=16
+Phase tick=340 target=1.69 preferred=2.38 choose=2.21 closure=1.49 recovery=3.29 commit=0.34 combat=0.55 other=1.71
+Reserves tick=340 alive=9972 spawned=1500 through=1187 arrows=925 hits=27
+Phase tick=360 target=1.40 preferred=2.77 choose=1.62 closure=1.51 recovery=2.71 commit=0.37 combat=0.47 other=2.05
+Reserves tick=360 alive=9975 spawned=1600 through=1300 arrows=1074 hits=19
+Phase tick=380 target=1.52 preferred=2.27 choose=2.09 closure=1.62 recovery=2.79 commit=0.28 combat=0.39 other=1.58
+Reserves tick=380 alive=9992 spawned=1725 through=1409 arrows=1148 hits=12
+Phase tick=400 target=0.92 preferred=2.90 choose=1.81 closure=1.76 recovery=2.83 commit=0.30 combat=0.39 other=1.73
+Reserves tick=400 alive=9996 spawned=1825 through=1506 arrows=1104 hits=15
+Phase tick=420 target=1.39 preferred=2.29 choose=1.71 closure=1.42 recovery=2.98 commit=0.29 combat=0.39 other=1.77
+Reserves tick=420 alive=9999 spawned=1925 through=1605 arrows=1055 hits=4
+Phase tick=440 target=1.02 preferred=2.93 choose=1.83 closure=1.23 recovery=3.26 commit=0.31 combat=0.46 other=1.57
+Reserves tick=440 alive=9963 spawned=1975 through=1711 arrows=954 hits=17
+Phase tick=460 target=1.46 preferred=2.71 choose=1.65 closure=1.45 recovery=3.20 commit=0.30 combat=0.44 other=1.48
+Reserves tick=460 alive=9965 spawned=2075 through=1807 arrows=958 hits=23
+Phase tick=480 target=1.67 preferred=2.75 choose=1.69 closure=1.55 recovery=3.47 commit=0.38 combat=0.48 other=1.76
+Reserves tick=480 alive=9969 spawned=2175 through=1900 arrows=1158 hits=29
+Phase tick=500 target=1.17 preferred=2.30 choose=1.66 closure=1.64 recovery=3.68 commit=0.44 combat=0.44 other=1.81
+Reserves tick=500 alive=9969 spawned=2275 through=1983 arrows=1172 hits=7
+Phase tick=520 target=0.71 preferred=2.35 choose=1.64 closure=1.44 recovery=2.98 commit=0.29 combat=0.37 other=1.47
+Reserves tick=520 alive=9974 spawned=2375 through=2082 arrows=1126 hits=10
+Phase tick=540 target=0.44 preferred=2.40 choose=1.67 closure=1.33 recovery=3.18 commit=0.31 combat=0.40 other=1.51
+Reserves tick=540 alive=9975 spawned=2475 through=2183 arrows=1133 hits=5
+Phase tick=560 target=1.77 preferred=2.36 choose=1.66 closure=1.29 recovery=3.55 commit=0.28 combat=0.38 other=1.53
+Reserves tick=560 alive=9986 spawned=2575 through=2280 arrows=1021 hits=13
+Phase tick=580 target=0.94 preferred=2.33 choose=1.70 closure=1.35 recovery=3.39 commit=0.35 combat=0.42 other=1.77
+Reserves tick=580 alive=9992 spawned=2675 through=2371 arrows=988 hits=40
+Phase tick=600 target=1.27 preferred=2.93 choose=1.65 closure=1.37 recovery=4.52 commit=0.33 combat=0.36 other=1.66
+Reserves tick=600 alive=9975 spawned=2750 through=2470 arrows=1104 hits=31
+Phase tick=620 target=1.09 preferred=2.32 choose=2.37 closure=1.48 recovery=3.72 commit=0.36 combat=0.39 other=1.66
+Reserves tick=620 alive=9976 spawned=2850 through=2562 arrows=1242 hits=8
+Phase tick=640 target=1.50 preferred=2.70 choose=1.72 closure=1.30 recovery=3.93 commit=0.29 combat=0.38 other=1.90
+Reserves tick=640 alive=9982 spawned=2950 through=2656 arrows=1195 hits=15
+Phase tick=660 target=1.49 preferred=2.56 choose=1.66 closure=1.22 recovery=3.97 commit=0.31 combat=0.36 other=1.60
+Reserves tick=660 alive=9996 spawned=3075 through=2755 arrows=1164 hits=15
+Phase tick=680 target=1.64 preferred=2.35 choose=1.90 closure=1.23 recovery=4.14 commit=0.34 combat=0.38 other=1.54
+Reserves tick=680 alive=9957 spawned=3125 through=2848 arrows=1084 hits=19
+Phase tick=700 target=1.06 preferred=2.93 choose=1.79 closure=1.56 recovery=4.36 commit=0.36 combat=0.37 other=1.67
+Reserves tick=700 alive=9964 spawned=3225 through=2945 arrows=1060 hits=16
+Phase tick=720 target=1.74 preferred=2.68 choose=1.84 closure=1.25 recovery=4.03 commit=0.32 combat=0.32 other=1.81
+Reserves tick=720 alive=9966 spawned=3325 through=3053 arrows=1302 hits=18

@@ -1,0 +1,5 @@
+BattleScale formation diagnostics: tick=0 archers moved=0/2000 team0, 0/2000 team1; rear centers x=+/-52..54 m, front centers x=+/-25.75 m.
+BattleScale formation diagnostics: tick=20 seconds=1.0 rear archers moved=2000/2000 team0, 2000/2000 team1.
+BattleScale formation diagnostics: first archer attack team=0 tick=22 countOnFirstTick=1 seconds=1.10.
+BattleScale formation diagnostics: first archer attack team=1 tick=22 countOnFirstTick=1 seconds=1.10.
+BattleScale formation diagnostics: tick=120 seconds=6.0 arrowsInFlight=954.

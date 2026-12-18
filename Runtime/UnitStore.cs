@@ -13,6 +13,8 @@ internal sealed class UnitStore : IDisposable
 		public uint Generation;
 	}
 
+	internal readonly ProjectileSystem Projectiles;
+
 	private NativeArray<Slot> slots;
 
 	private NativeArray<int> slotByRow;
@@ -55,6 +57,7 @@ internal sealed class UnitStore : IDisposable
 		}
 		try
 		{
+			Projectiles = new ProjectileSystem(capacity);
 			slots = new NativeArray<Slot>(capacity, Allocator.Persistent);
 			slotByRow = new NativeArray<int>(capacity, Allocator.Persistent);
 			previousPositions = new NativeArray<float2>(capacity, Allocator.Persistent);
@@ -179,6 +182,7 @@ internal sealed class UnitStore : IDisposable
 
 	public void Dispose()
 	{
+		Projectiles?.Dispose();
 		if (formations.IsCreated)
 		{
 			formations.Dispose();

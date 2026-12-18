@@ -65,7 +65,7 @@ internal readonly struct BattlefieldMapView
 		return float2 - from;
 	}
 
-	private bool CanTraverse(float2 from, float2 to)
+	internal bool CanTraverse(float2 from, float2 to)
 	{
 		if (!hasBounds)
 		{
@@ -81,6 +81,8 @@ internal readonly struct BattlefieldMapView
 		for (int i = 0; i < walls.Length; i++)
 		{
 			BattlefieldWall battlefieldWall = walls[i];
+			if (math.max(from.x, to.x) < battlefieldWall.Min.x - 0.4f ||
+				math.min(from.x, to.x) > battlefieldWall.Max.x + 0.4f) continue;
 			float2 lower = battlefieldWall.Min - 0.4f;
 			float2 upper = battlefieldWall.Max + 0.4f;
 			if (IntersectsBox(from, displacement, lower, upper))

@@ -12,6 +12,8 @@ public sealed class BattlefieldMap
 	public readonly float2 Max;
 
 	private readonly BattlefieldWall[] walls;
+	private readonly float clearMinX;
+	private readonly float clearMaxX;
 
 	public ReadOnlySpan<BattlefieldWall> Walls => walls;
 
@@ -24,6 +26,15 @@ public sealed class BattlefieldMap
 		Min = min;
 		Max = max;
 		this.walls = (BattlefieldWall[])walls.Clone();
+		// Largest wall-free X interval around the field center, including unit clearance.
+		float center = (min.x + max.x) * 0.5f;
+		clearMinX = min.x;
+		clearMaxX = max.x;
+		foreach (var wall in walls)
+		{
+			if (wall.Min.x <= center) clearMinX = math.max(clearMinX, wall.Max.x + UnitRadius);
+			if (wall.Max.x >= center) clearMaxX = math.min(clearMaxX, wall.Min.x - UnitRadius);
+		}
 	}
 
 	internal int WriteWallConstraints(float2 position, float travel, Span<OrcaVelocity.Plane> planes)
@@ -53,11 +64,15 @@ public sealed class BattlefieldMap
 		{
 			return false;
 		}
+		float left = math.min(from.x, to.x);
+		float right = math.max(from.x, to.x);
+		if (left > clearMinX && right < clearMaxX) return true;
 		float2 displacement = to - from;
 		BattlefieldWall[] array = walls;
 		for (int i = 0; i < array.Length; i++)
 		{
 			BattlefieldWall battlefieldWall = array[i];
+			if (right < battlefieldWall.Min.x - UnitRadius || left > battlefieldWall.Max.x + UnitRadius) continue;
 			float2 min = battlefieldWall.Min - 0.4f;
 			float2 max = battlefieldWall.Max + 0.4f;
 			if (IntersectsBox(from, displacement, min, max))

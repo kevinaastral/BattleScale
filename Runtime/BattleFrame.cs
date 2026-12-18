@@ -18,11 +18,23 @@ public readonly struct BattleFrame
 
 	private readonly NativeArray<UnitKind>.ReadOnly kinds;
 
+	private readonly NativeArray<UnitStore.Slot>.ReadOnly slots;
+
+	private readonly NativeArray<int>.ReadOnly slotByRow;
+
 	private readonly SquadFrame[] squads;
 
 	private readonly UnitSpatialGrid grid;
 
 	private readonly SquadPassage[] passages;
+
+	private readonly ProjectileSystem projectiles;
+
+	public int ArrowCount => projectiles?.Count ?? 0;
+
+	public Arrow GetArrow(int index) => projectiles[index];
+
+	public ReadOnlySpan<float2> ArrowHits => projectiles.Hits.AsSpan(0, projectiles.HitCount);
 
 	private readonly AttackEvent[] attacks;
 
@@ -53,11 +65,14 @@ public readonly struct BattleFrame
 	internal BattleFrame(long tick, UnitStore units, SquadFrame[] squads, UnitSpatialGrid grid, int inspectedUnitRow, SquadPassage[] passages, int pathSearches, int passageOwner, BattleOutcome outcome, int[] livingUnits, AttackEvent[] attacks, int attackCount, double stepMilliseconds, long candidatesExamined, BattleStepMetrics stepMetrics)
 	{
 		Tick = tick;
+		projectiles = units.Projectiles;
 		Positions = units.Positions;
 		PreviousPositions = units.PreviousPositions;
 		formations = units.Formations;
 		combat = units.Combat.AsReadOnly();
 		kinds = units.Kinds;
+		slots = units.Slots;
+		slotByRow = units.SlotByRow;
 		this.squads = squads;
 		this.grid = grid;
 		this.passages = passages;
@@ -130,6 +145,12 @@ public readonly struct BattleFrame
 	public int GetUnitSquad(int row)
 	{
 		return formations[row].Squad;
+	}
+
+	public long GetStableUnitId(int row)
+	{
+		int slotIndex = slotByRow[row];
+		return ((long)slots[slotIndex].Generation << 32) | (uint)slotIndex;
 	}
 
 	public RadiusQuery QueryRadius(float2 center, float radius)

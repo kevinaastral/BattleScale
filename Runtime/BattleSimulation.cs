@@ -15,10 +15,17 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 	private const int ApproachTargetRefreshTicks = 10;
 
 	private const float TravelSpeed = 12f;
+	internal const float MaxTravelPerTick = TravelSpeed * TickSeconds;
 
 	private const float MaxTravel = 0.6f;
 
 	private readonly UnitStore units;
+	private ReinforcementLane[] lanes = Array.Empty<ReinforcementLane>();
+	private readonly int[] initialStrength = new int[2];
+	private const int WaveSize = 25;
+	private readonly int[] nextLane = new int[2];
+	public int Reinforced { get; private set; }
+	public int CrossedGate { get; private set; }
 
 	private readonly UnitSpatialGrid grid;
 
@@ -116,6 +123,7 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 				livingUnits[squadSpawn.Team] = livingUnits[squadSpawn.Team] + squadSpawn.MemberCount;
 			}
 		}
+		livingUnits.CopyTo(initialStrength, 0);
 		squads = new SquadFrame[spawns.Length];
 		definitions = spawns.ToArray();
 		passages = new SquadPassage[spawns.Length];
@@ -142,7 +150,7 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 			float2 @float = map?.Min ?? new float2(-55f, -38f);
 			float2 float2 = map?.Max ?? new float2(55f, 38f);
 			grid = new UnitSpatialGrid(@float, (int2)math.ceil((float2 - @float) / 2f), 2f, num);
-			avoidance = new UnitAvoidance(num, 0.6f, map);
+			avoidance = new UnitAvoidance(num, MaxTravelPerTick, map);
 			for (int j = 0; j < spawns.Length; j++)
 			{
 				SquadSpawn squadSpawn2 = spawns[j];
@@ -182,6 +190,63 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 		}
 		commands.Enqueue((squad, destination));
 		return true;
+	}
+
+	public void ConfigureReinforcements(params ReinforcementLane[] routes)
+	{
+		ThrowIfDisposed();
+		if (combat.Outcome != BattleOutcome.NotStarted || map == null)
+			throw new InvalidOperationException("Configure lanes before starting a mapped battle.");
+		foreach (var route in routes)
+		{
+			if ((uint)route.Squad >= (uint)squads.Length || definitions[route.Squad].Kind != UnitKind.Infantry ||
+				!math.all(math.isfinite(route.Spawn)) || !math.isfinite(route.EntryX) || !math.isfinite(route.ExitX) ||
+				(route.Spawn.x - route.EntryX) * (route.EntryX - route.ExitX) <= 0)
+				throw new ArgumentException("Invalid infantry reinforcement lane.");
+			for (int i = 0; i < WaveSize; i++)
+			{
+				float2 point = route.Spawn + WaveOffset(i);
+				if (!map.CanTraverse(point, point)) throw new ArgumentException("Blocked reinforcement spawn.");
+			}
+		}
+		lanes = (ReinforcementLane[])routes.Clone();
+	}
+
+	private static float2 WaveOffset(int i) => new float2(i % 5 - 2, i / 5 - 2) * 1.1f;
+
+	private void Reinforce()
+	{
+		if (combat.Outcome != BattleOutcome.Ongoing) return;
+		for (int team = 0; team < 2; team++)
+		{
+			if (initialStrength[team] - livingUnits[team] < WaveSize) continue;
+			int first = nextLane[team];
+			for (int n = 0; n < lanes.Length && initialStrength[team] - livingUnits[team] >= WaveSize; n++)
+			{
+				int lane = (first + n) % lanes.Length;
+				var route = lanes[lane];
+				if (squads[route.Squad].Team != team || passages[route.Squad] != null ||
+					!squads[route.Squad].Center.Equals(squads[route.Squad].Destination)) continue;
+				var positions = units.Positions;
+				bool clear = true;
+				for (int row = 0; row < positions.Length; row++)
+				{
+					if (math.cmax(math.abs(positions[row] - route.Spawn)) >= 3.01f) continue;
+					clear = false;
+					break;
+				}
+				if (!clear) continue;
+				for (int i = 0; i < WaveSize; i++)
+				{
+					float2 offset = WaveOffset(i);
+					if (!units.TryCreate(route.Spawn + offset, default, out _, new FormationSlot(route.Squad, offset, i, lane + 1)))
+						throw new InvalidOperationException("Reinforcement capacity exceeded.");
+				}
+				livingUnits[team] += WaveSize;
+				Reinforced += WaveSize;
+				nextLane[team] = lane + 1;
+			}
+		}
 	}
 
 	public bool StartBattle()
@@ -278,11 +343,12 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 		double unitMotionMilliseconds = (flag ? ElapsedMilliseconds(startTime) : 0.0);
 		long unitMotionCandidates = (flag ? avoidance.CandidatesExamined : 0);
 		startTime = (flag ? Stopwatch.GetTimestamp() : 0);
-		combat.Resolve(units, squads, livingUnits);
+		combat.Resolve(units, squads, livingUnits, grid, tick + 1);
 		double combatResolveMilliseconds = (flag ? ElapsedMilliseconds(startTime) : 0.0);
 		startTime = (flag ? Stopwatch.GetTimestamp() : 0);
 		UpdatePassages();
 		RestoreStalledFormations();
+		if (lanes.Length != 0) Reinforce();
 		grid.Rebuild(units.Positions, units.Formations, squads);
 		if (flag)
 		{
@@ -671,7 +737,11 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 			SquadPassage squadPassage = passages[slot.Squad];
 			float2 @float = positions[i];
 			bool flag2 = combat.IsEngaged(slot.Squad);
-			if (flag2 && combat.HasTarget(i))
+			if (slot.Lane != 0)
+			{
+				targets[i] = lanes[slot.Lane - 1].Target(@float, slot.Offset);
+			}
+			else if (flag2 && combat.HasTarget(i))
 			{
 				targets[i] = combat.MovementTarget(i);
 			}
@@ -716,6 +786,16 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 			float2 displacement = avoidance.GetDisplacement(j);
 			float2 float4 = positions[j] + displacement;
 			units.CommitMotion(j, float4, displacement / 0.05f);
+			if (formationSlot.Lane != 0)
+			{
+				var lane = lanes[formationSlot.Lane - 1];
+				if ((lane.ExitX - float4.x) * math.sign(lane.Spawn.x - lane.ExitX) >= 8f)
+				{
+					units.SetFormationSlot(j, new FormationSlot(formationSlot.Squad, formationSlot.Offset, formationSlot.Member));
+					CrossedGate++;
+				}
+				continue;
+			}
 			passages[formationSlot.Squad]?.CommitMember(formationSlot.Member, float4, targets[j]);
 			SquadPassage obj = passages[formationSlot.Squad];
 			float2 y = ((obj != null && !obj.IsInFormation) ? targets[j] : (squads[formationSlot.Squad].Center + formationSlot.Offset));

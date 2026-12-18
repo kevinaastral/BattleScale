@@ -14,13 +14,16 @@ public readonly struct AttackEvent
 
 	public readonly UnitKind Kind;
 
-	internal AttackEvent(float2 start, float2 end, float damage, int team, UnitKind kind)
+	public readonly long AttackerId;
+
+	internal AttackEvent(float2 start, float2 end, float damage, int team, UnitKind kind, long attackerId = 0)
 	{
 		Start = start;
 		End = end;
 		Damage = damage;
 		Team = team;
 		Kind = kind;
+		AttackerId = attackerId;
 	}
 }
 }

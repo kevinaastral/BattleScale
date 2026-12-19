@@ -1,0 +1,29 @@
+﻿Scenario: BattleDemo (default 10,000-unit battle)
+Mode: simulation plus rendering
+Units: 10000
+Warmup seconds: 10.0000
+Sample seconds: 30.0000
+Sampled frames: 9849
+Sampled Ticks: 600
+Accepted initial move orders: 0
+Attacks by team 0/1: 27996 / 28238
+Final battle outcome: Ongoing
+Frame P50/P95/P99 ms: 2.1615 / 15.5111 / 17.6718
+LateUpdate CPU P50/P95/P99 ms: 1.3698 / 1.6069 / 1.8282
+Simulation Tick P50/P95/P99 ms: 14.1252 / 16.5031 / 17.4914
+Grid P50/P95/P99 ms: 0.9919 / 1.1255 / 1.1906
+Benchmark session Update managed bytes/frame P50/P95/P99: 0 / 0 / 0
+Unity GC Allocated In Frame P50/P95/P99: n/a
+Unity total allocated bytes P50/P95/P99: 159962350 / 160757582 / 161333153
+Unity total reserved bytes P50/P95/P99: 249581568 / 249581568 / 249581568
+Mono used bytes P50/P95/P99: 6606848 / 6856704 / 6914048
+Native used bytes P50/P95/P99: n/a
+Process working set bytes P50/P95/P99: 0 / 0 / 0
+Draw Calls P50/P95/P99: n/a
+Query candidates P50/P95/P99: 2075676 / 4297154 / 5797430
+Managed bytes/Tick P50/P95/P99: 0 / 0 / 0
+Alive unit ranges: team 0 3318 / 4553; team 1 3348 / 4553
+Focused sampled frames: 9849 / 9849
+Window: 1920x1080; requested 1920x1080
+VSync count: 0; targetFrameRate: -1
+LateUpdate CPU time covers host-side drawing work, including unit transform preparation and render-command submission; it is not GPU execution time.

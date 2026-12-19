@@ -15,6 +15,8 @@ public sealed class BattlefieldMap
 	private readonly float clearMinX;
 	private readonly float clearMaxX;
 
+	internal float2 ClearColumn => new float2(clearMinX, clearMaxX);
+
 	public ReadOnlySpan<BattlefieldWall> Walls => walls;
 
 	public BattlefieldMap(float2 min, float2 max, params BattlefieldWall[] walls)

@@ -106,6 +106,100 @@ namespace BattleScale.Tests
             Assert.That(frame.GridBuildMilliseconds, Is.GreaterThanOrEqualTo(0));
         }
 
+        [Test]
+        public void BurstRebuildPreservesTeamPartitionsAndRowOrder()
+        {
+            var coordinates = new[] { new float2(3, 1), float2.zero, new float2(3, 1), new float2(-1, 1) };
+            using var positions = new NativeArray<float2>(coordinates, Allocator.Persistent);
+            using var slots = new NativeArray<FormationSlot>(new[]
+            {
+                new FormationSlot(0, default), new FormationSlot(1, default),
+                new FormationSlot(0, default), new FormationSlot(1, default)
+            }, Allocator.Persistent);
+            var squads = new[]
+            {
+                new SquadFrame(1, default, default), new SquadFrame(0, default, default)
+            };
+            using var serial = new UnitSpatialGrid(new float2(-4), new int2(4), 2, coordinates.Length);
+            using var burst = new UnitSpatialGrid(new float2(-4), new int2(4), 2, coordinates.Length);
+            serial.Rebuild(positions.AsReadOnly(), slots.AsReadOnly(), squads);
+            burst.Rebuild(positions.AsReadOnly(), slots.AsReadOnly(), squads, useBurst: true);
+            AssertSameRows(burst.Starts, serial.Starts);
+            AssertSameRows(burst.Rows, serial.Rows);
+            AssertSameRows(burst.TeamRows, serial.TeamRows);
+            for (int team = 0; team < 2; team++)
+                AssertSameRows(burst.TeamStarts(team), serial.TeamStarts(team));
+        }
+
+        [Test]
+        public void NearestTargetIncludesRangeEdgeAndBreaksTiesBySlot()
+        {
+            using var positions = new NativeArray<float2>(new[]
+            {
+                new float2(0, 0), new float2(-2, 0), new float2(2, 0), new float2(2.000001f, 0)
+            }, Allocator.Temp);
+            using var slots = new NativeArray<int>(new[] { 1, 20, 10, 0 }, Allocator.Temp);
+            using var grid = new UnitSpatialGrid(new float2(-4), new int2(4), 2, positions.Length);
+            grid.Rebuild(positions.AsReadOnly());
+            var view = grid.CreateView();
+            long examined = 0;
+
+            Assert.That(view.FindNearestTarget(0, positions[0], 2f, slots.AsReadOnly(), ref examined), Is.EqualTo(2));
+            Assert.That(view.FindNearestTarget(0, positions[0], 1.99f, slots.AsReadOnly(), ref examined), Is.EqualTo(-1));
+        }
+
+        [Test]
+        public void PrunedNeighborSearchPreservesRadiusQueryOrderAndCutoff()
+        {
+            var random = new Random(29837u);
+            var coordinates = new float2[512];
+            for (int i = 0; i < coordinates.Length; i++)
+                coordinates[i] = random.NextFloat2(new float2(-10), new float2(10));
+            for (int i = 0; i < 24; i++)
+                coordinates[i] = new float2(-8 + i % 4, -1 + i / 4);
+            using var positions = new NativeArray<float2>(coordinates, Allocator.Temp);
+            using var grid = new UnitSpatialGrid(new float2(-8), new int2(8), 2, positions.Length);
+            grid.Rebuild(positions.AsReadOnly());
+            var expected = new (int Row, float Distance)[16];
+            var actual = new (int Row, float Distance)[16];
+            for (int self = 0; self < 100; self++)
+            {
+                float2 point = positions[self];
+                int referenceCount = CollectNeighbors(grid, positions.AsReadOnly(), point, self, 2.6f, 0, expected, 0);
+                if (referenceCount < 16)
+                    referenceCount = CollectNeighbors(grid, positions.AsReadOnly(), point, self, 8f, 2.6f, expected, referenceCount);
+                long examined = 0;
+                var view = grid.CreateView();
+                int count = view.FindNearestNeighbors(self, point, 2.6f, 0, actual, 0, ref examined);
+                if (count < 16) count = view.FindNearestNeighbors(self, point, 8f, 2.6f, actual, count, ref examined);
+                Assert.That(count, Is.EqualTo(referenceCount));
+                for (int i = 0; i < count; i++)
+                    Assert.That(actual[i], Is.EqualTo(expected[i]));
+            }
+        }
+
+        private static void AssertSameRows(NativeArray<int>.ReadOnly actual, NativeArray<int>.ReadOnly expected)
+        {
+            Assert.That(actual.Length, Is.EqualTo(expected.Length));
+            for (int i = 0; i < actual.Length; i++)
+                Assert.That(actual[i], Is.EqualTo(expected[i]));
+        }
+
+        private static int CollectNeighbors(UnitSpatialGrid grid, NativeArray<float2>.ReadOnly positions,
+            float2 center, int self, float radius, float inner, (int Row, float Distance)[] neighbors, int count)
+        {
+            var query = grid.QueryRadius(center, radius);
+            while (query.MoveNext())
+            {
+                int row = query.Current;
+                if (row == self) continue;
+                float distance = math.distancesq(positions[row], center);
+                if (inner == 0 || distance > inner * inner)
+                    UnitAvoidance.InsertNearest(neighbors, ref count, row, distance);
+            }
+            return count;
+        }
+
         private static int AssertMatchesScan(UnitSpatialGrid grid, NativeArray<float2>.ReadOnly positions,
             float2 center, float radius)
         {

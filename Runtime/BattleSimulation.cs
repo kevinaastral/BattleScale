@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Mathematics;
 
@@ -21,11 +22,15 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 
 	private readonly UnitStore units;
 	private ReinforcementLane[] lanes = Array.Empty<ReinforcementLane>();
+	private readonly NativeArray<float>[] laneCenters = new NativeArray<float>[2];
+	private NativeArray<ReinforcementLane> steeringLanes;
+	private NativeArray<BattleSteeringJob.SquadInput> steeringSquads;
 	private readonly int[] initialStrength = new int[2];
 	private const int WaveSize = 25;
 	private readonly int[] nextLane = new int[2];
 	public int Reinforced { get; private set; }
 	public int CrossedGate { get; private set; }
+	public int JoinedFront { get; private set; }
 
 	private readonly UnitSpatialGrid grid;
 
@@ -88,6 +93,8 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 	public static bool HotspotMetricsEnabled { get; set; }
 
 	public static bool PhaseMetricsEnabled { get; set; }
+
+	public static bool OrcaSamplingEnabled { get; set; }
 
 	internal bool LastCombatPrepareUsedBurst => combat.LastPrepareUsedBurst;
 
@@ -160,6 +167,10 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 			float2 float2 = map?.Max ?? new float2(55f, 38f);
 			grid = new UnitSpatialGrid(@float, (int2)math.ceil((float2 - @float) / 2f), 2f, unitCapacity);
 			avoidance = new UnitAvoidance(unitCapacity, MaxTravelPerTick, map);
+			steeringSquads = new NativeArray<BattleSteeringJob.SquadInput>(spawns.Length, Allocator.Persistent);
+			steeringLanes = new NativeArray<ReinforcementLane>(0, Allocator.Persistent);
+			for (int team = 0; team < laneCenters.Length; team++)
+				laneCenters[team] = new NativeArray<float>(0, Allocator.Persistent);
 			for (int j = 0; j < spawns.Length; j++)
 			{
 				SquadSpawn squadSpawn2 = spawns[j];
@@ -175,11 +186,12 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 					units.TryCreate(float4, default(float2), out var _, new FormationSlot(j, float3, k), squadSpawn2.Kind);
 				}
 			}
-			grid.Rebuild(units.Positions, units.Formations, squads);
+			grid.Rebuild(units.Positions, units.Formations, squads, useBurst: true);
 			avoidance.ValidateSpawn(units.Positions, grid);
 		}
 		catch
 		{
+			DisposeSteering();
 			combat.Dispose();
 			avoidance?.Dispose();
 			grid?.Dispose();
@@ -278,7 +290,8 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 		foreach (var route in routes)
 		{
 			if ((uint)route.Squad >= (uint)squads.Length || definitions[route.Squad].Kind != UnitKind.Infantry ||
-				!math.all(math.isfinite(route.Spawn)) || !math.isfinite(route.EntryX) || !math.isfinite(route.ExitX) ||
+				!math.all(math.isfinite(route.Spawn)) || !math.isfinite(route.EntryX) || !math.isfinite(route.ExitX) || !math.isfinite(route.MergeX) ||
+				(route.EntryX - route.ExitX) * (route.ExitX - route.MergeX) <= 0 ||
 				(route.Spawn.x - route.EntryX) * (route.EntryX - route.ExitX) <= 0)
 				throw new ArgumentException("Invalid infantry reinforcement lane.");
 			for (int i = 0; i < WaveSize; i++)
@@ -288,6 +301,27 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 			}
 		}
 		lanes = (ReinforcementLane[])routes.Clone();
+		var newSteeringLanes = new NativeArray<ReinforcementLane>(lanes, Allocator.Persistent);
+		steeringLanes.Dispose();
+		steeringLanes = newSteeringLanes;
+		for (int team = 0; team < laneCenters.Length; team++)
+		{
+			var centers = new List<float>();
+			foreach (var route in lanes)
+				if (squads[route.Squad].Team == team) centers.Add(route.Spawn.y);
+			centers.Sort();
+			var nextCenters = new NativeArray<float>(centers.ToArray(), Allocator.Persistent);
+			laneCenters[team].Dispose();
+			laneCenters[team] = nextCenters;
+		}
+	}
+
+	private void DisposeSteering()
+	{
+		if (steeringSquads.IsCreated) steeringSquads.Dispose();
+		if (steeringLanes.IsCreated) steeringLanes.Dispose();
+		for (int team = 0; team < laneCenters.Length; team++)
+			if (laneCenters[team].IsCreated) laneCenters[team].Dispose();
 	}
 
 	private static float2 WaveOffset(int i) => new float2(i % 5 - 2, i / 5 - 2) * 1.1f;
@@ -427,7 +461,7 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 		UpdatePassages();
 		RestoreStalledFormations();
 		if (lanes.Length != 0) Reinforce();
-		grid.Rebuild(units.Positions, units.Formations, squads);
+		grid.Rebuild(units.Positions, units.Formations, squads, useBurst: true);
 		if (flag)
 		{
 			num += ElapsedMilliseconds(startTime);
@@ -802,55 +836,94 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 		return true;
 	}
 
+	private bool TryPrepareBattleSteering(NativeArray<float2>.ReadOnly positions, NativeArray<FormationSlot>.ReadOnly formations)
+	{
+		if (positions.Length < 1024 || combat.Outcome != BattleOutcome.Ongoing || !BurstCompiler.IsEnabled) return false;
+		for (int i = 0; i < squads.Length; i++)
+		{
+			// Empty squads can ignore this fast-path decision. Explicit orders and active passages use the original path.
+			if (!combat.IsEngaged(i) && (approachSquadCounts[i] != 0 || !formationReady[i] ||
+				passages[i] != null || !squads[i].Center.Equals(squads[i].Destination))) return false;
+			int enemy = approachEnemySquads[i];
+			steeringSquads[i] = new BattleSteeringJob.SquadInput
+			{
+				Approach = approachPositions[i],
+				Forward = enemy < 0 ? default : math.normalizesafe(approachSquadCenters[enemy] - approachSquadCenters[i]),
+				HasEnemy = enemy >= 0,
+				YieldToReinforcements = Reinforced > 0 && definitions[i].Kind == UnitKind.Archer,
+				Team = squads[i].Team
+			};
+		}
+
+		avoidance.ScheduleBattleSteering(new BattleSteeringJob
+		{
+			Squads = steeringSquads.AsReadOnly(),
+			Positions = positions,
+			Slots = formations,
+			HasTarget = combat.TargetFlags,
+			CombatTargets = combat.MovementTargets,
+			Lanes = steeringLanes.AsReadOnly(),
+			Team0Centers = laneCenters[0].AsReadOnly(),
+			Team1Centers = laneCenters[1].AsReadOnly()
+		}, positions.Length);
+		return true;
+	}
+
 	private void CommitUnitMotion(out double preferredTargetMilliseconds, out double avoidanceSolveMilliseconds, out double positionCommitMilliseconds)
 	{
 		NativeArray<float2>.ReadOnly positions = units.Positions;
 		NativeArray<FormationSlot>.ReadOnly formations = units.Formations;
 		bool flag = PhaseMetricsEnabled || HotspotMetricsEnabled;
 		long startTime = (flag ? Stopwatch.GetTimestamp() : 0);
-		for (int i = 0; i < units.Count; i++)
+		if (!TryPrepareBattleSteering(positions, formations))
 		{
-			FormationSlot slot = formations[i];
-			SquadFrame squad = squads[slot.Squad];
-			SquadPassage squadPassage = passages[slot.Squad];
-			float2 @float = positions[i];
-			bool flag2 = combat.IsEngaged(slot.Squad);
-			if (slot.Lane != 0)
+			for (int i = 0; i < units.Count; i++)
 			{
-				targets[i] = lanes[slot.Lane - 1].Target(@float, slot.Offset);
-			}
-			else if (flag2 && combat.HasTarget(i))
-			{
-				targets[i] = combat.MovementTarget(i);
-			}
-			else if (flag2)
-			{
-				int num = approachEnemySquads[slot.Squad];
-				float2 float2 = approachPositions[slot.Squad] + slot.Offset;
-				if (num < 0)
+				FormationSlot slot = formations[i];
+				SquadFrame squad = squads[slot.Squad];
+				SquadPassage squadPassage = passages[slot.Squad];
+				float2 @float = positions[i];
+				bool flag2 = combat.IsEngaged(slot.Squad);
+				if (slot.Lane != 0)
 				{
-					targets[i] = @float;
+					targets[i] = lanes[math.abs(slot.Lane) - 1].Target(@float, slot.Offset);
 				}
-				else if (math.distancesq(float2, @float) <= 0.36f)
+				else if (flag2 && combat.HasTarget(i))
 				{
-					float2 float3 = math.normalizesafe(approachSquadCenters[num] - approachSquadCenters[slot.Squad]);
-					targets[i] = @float + float3;
+					targets[i] = combat.MovementTarget(i);
+				}
+				else if (flag2)
+				{
+					int num = approachEnemySquads[slot.Squad];
+					float2 float2 = approachPositions[slot.Squad] + slot.Offset;
+					if (num < 0)
+					{
+						targets[i] = @float;
+					}
+					else if (math.distancesq(float2, @float) <= 0.36f)
+					{
+						float2 float3 = math.normalizesafe(approachSquadCenters[num] - approachSquadCenters[slot.Squad]);
+						targets[i] = @float + float3;
+					}
+					else
+					{
+						targets[i] = float2;
+					}
+				}
+				else if (squad.FormationMotion == FormationMotion.Weaving)
+				{
+					targets[i] = WeavingTarget(@float, slot, squad, squadPassage);
 				}
 				else
 				{
-					targets[i] = float2;
+					targets[i] = squadPassage?.Target(slot.Member, slot.Offset, 0.6f) ?? (squad.Center + slot.Offset);
 				}
+				if (Reinforced > 0 && flag2 && definitions[slot.Squad].Kind == UnitKind.Archer &&
+					math.abs(@float.x) > 22f && math.abs(@float.x) < 70f)
+					targets[i] = BattleSteeringJob.KeepArcherOutOfLane(laneCenters[squad.Team].AsReadOnly(), @float, targets[i]);
+				float2 target = SquadPassage.MoveTowards(@float, targets[i], 0.6f);
+				avoidance.SetPreferred(i, @float, target, flag2 ? FormationMotion.Weaving : squad.FormationMotion, map);
 			}
-			else if (squad.FormationMotion == FormationMotion.Weaving)
-			{
-				targets[i] = WeavingTarget(@float, slot, squad, squadPassage);
-			}
-			else
-			{
-				targets[i] = squadPassage?.Target(slot.Member, slot.Offset, 0.6f) ?? (squad.Center + slot.Offset);
-			}
-			float2 target = SquadPassage.MoveTowards(@float, targets[i], 0.6f);
-			avoidance.SetPreferred(i, @float, target, flag2 ? FormationMotion.Weaving : squad.FormationMotion, map);
 		}
 		preferredTargetMilliseconds = (flag ? ElapsedMilliseconds(startTime) : 0.0);
 		startTime = (flag ? Stopwatch.GetTimestamp() : 0);
@@ -866,10 +939,17 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 			units.CommitMotion(j, float4, displacement / 0.05f);
 			if (formationSlot.Lane != 0)
 			{
-				var lane = lanes[formationSlot.Lane - 1];
-				if ((lane.ExitX - float4.x) * math.sign(lane.Spawn.x - lane.ExitX) >= 8f)
+				var lane = lanes[math.abs(formationSlot.Lane) - 1];
+				float sign = math.sign(lane.Spawn.x - lane.ExitX);
+				if ((lane.MergeX - float4.x) * sign >= 0)
 				{
 					units.SetFormationSlot(j, new FormationSlot(formationSlot.Squad, formationSlot.Offset, formationSlot.Member));
+					JoinedFront++;
+				}
+				else if (formationSlot.Lane > 0 && (lane.ExitX - float4.x) * sign >= 0)
+				{
+					units.SetFormationSlot(j, new FormationSlot(formationSlot.Squad,
+						formationSlot.Offset, formationSlot.Member, -formationSlot.Lane));
 					CrossedGate++;
 				}
 				continue;
@@ -1051,6 +1131,7 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 			disposed = true;
 			commands.Clear();
 			passageQueue.Clear();
+			DisposeSteering();
 			combat.Dispose();
 			avoidance.Dispose();
 			grid.Dispose();

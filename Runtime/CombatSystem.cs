@@ -203,6 +203,10 @@ internal sealed class CombatSystem : IDisposable
 		return engagedSquads[squad];
 	}
 
+	internal NativeArray<bool>.ReadOnly TargetFlags => hasTarget.AsReadOnly();
+
+	internal NativeArray<float2>.ReadOnly MovementTargets => movementTargets.AsReadOnly();
+
 	public bool HasTarget(int row)
 	{
 		return hasTarget[row];
@@ -393,42 +397,22 @@ internal sealed class CombatSystem : IDisposable
 
 	private static int FindTarget(NativeArray<float2>.ReadOnly positions, NativeArray<int>.ReadOnly slotByRow, UnitSpatialGridView enemyGrid, int row, float sightRange, ref PrepareMetrics metrics)
 	{
-		float num = math.min(8f, sightRange);
-		int num2;
+		float radius = math.min(8f, sightRange);
 		while (true)
 		{
-			num2 = -1;
-			int num3 = int.MaxValue;
-			float num4 = num * num;
-			RadiusQuery radiusQuery = enemyGrid.QueryRadius(positions[row], num);
-			while (radiusQuery.MoveNext())
+			int target = enemyGrid.FindNearestTarget(row, positions[row], radius, slotByRow, ref metrics.CandidatesExamined);
+			if (target >= 0 || radius >= sightRange)
 			{
-				int current = radiusQuery.Current;
-				if (current != row)
-				{
-					float num5 = math.distancesq(positions[row], positions[current]);
-					int num6 = slotByRow[current];
-					if (num5 < num4 || (num5 == num4 && num6 < num3))
-					{
-						num4 = num5;
-						num2 = current;
-						num3 = num6;
-					}
-				}
+				return target;
 			}
-			metrics.CandidatesExamined += radiusQuery.CandidatesExamined;
-			if (num2 >= 0 || num >= sightRange)
-			{
-				break;
-			}
-			num = math.min(num * 2f, sightRange);
+			radius = math.min(radius * 2f, sightRange);
 		}
-		return num2;
 	}
 
 	public void Resolve(UnitStore units, SquadFrame[] squads, int[] livingUnits, UnitSpatialGrid grid, long tick)
 	{
 		killEventCount = 0;
+		Array.Clear(damage, 0, units.Count);
 		units.Projectiles.ResolveDue(tick, units, grid, damage);
 		if (Outcome != BattleOutcome.Ongoing)
 		{

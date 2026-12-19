@@ -4,6 +4,7 @@ using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
+using Unity.Profiling.LowLevel.Unsafe;
 
 namespace BattleScale.Simulation
 {
@@ -24,6 +25,8 @@ internal sealed class UnitAvoidance : IDisposable
 		public OrcaVelocity.SolveMetrics OrcaMetrics;
 
 		public int ManagedFallback;
+		public long NeighborTicks, ConstraintTicks, SolveTicks;
+		public int Samples;
 	}
 
 	private struct ChooseParallelDiagnosticJob : IJobParallelFor
@@ -75,6 +78,7 @@ internal sealed class UnitAvoidance : IDisposable
 		public float2 MapMin;
 
 		public float2 MapMax;
+		public float2 ClearColumn;
 
 		public float MaxTravel;
 
@@ -84,7 +88,7 @@ internal sealed class UnitAvoidance : IDisposable
 		{
 			long startTime = (CollectMetrics ? Stopwatch.GetTimestamp() : 0);
 			UnitSpatialGridView grid = new UnitSpatialGridView(GridPositions, GridStarts, GridRows, GridOrigin, GridSize, GridCellWidth);
-			BattlefieldMapView map = new BattlefieldMapView(HasMap, MapMin, MapMax, Walls);
+			BattlefieldMapView map = new BattlefieldMapView(HasMap, MapMin, MapMax, Walls, ClearColumn);
 			ChooseMetrics metrics = default(ChooseMetrics);
 			Span<(int, float)> nearest = stackalloc(int, float)[16];
 			Span<OrcaVelocity.Plane> planes = stackalloc OrcaVelocity.Plane[16 + map.WallCount];
@@ -100,6 +104,7 @@ internal sealed class UnitAvoidance : IDisposable
 	[BurstCompile(CompileSynchronously = true)]
 	private struct ChooseParallelJob : IJobParallelFor
 	{
+		public int SampleOffset;
 		[ReadOnly]
 		public NativeArray<float2>.ReadOnly Positions;
 
@@ -147,18 +152,19 @@ internal sealed class UnitAvoidance : IDisposable
 		public float2 MapMin;
 
 		public float2 MapMax;
+		public float2 ClearColumn;
 
 		public float MaxTravel;
 
 		public void Execute(int row)
 		{
 			UnitSpatialGridView grid = new UnitSpatialGridView(GridPositions, GridStarts, GridRows, GridOrigin, GridSize, GridCellWidth);
-			BattlefieldMapView map = new BattlefieldMapView(HasMap, MapMin, MapMax, Walls);
+			BattlefieldMapView map = new BattlefieldMapView(HasMap, MapMin, MapMax, Walls, ClearColumn);
 			ChooseMetrics metrics = default(ChooseMetrics);
 			MarkManagedFallback(ref metrics);
 			Span<(int, float)> nearest = stackalloc(int, float)[16];
 			Span<OrcaVelocity.Plane> planes = stackalloc OrcaVelocity.Plane[16 + map.WallCount];
-			Chosen[row] = ChooseCore(row, Positions, Velocities, Formations, Preferred, Marching, Holding, grid, map, MaxTravel, nearest, planes, ref metrics);
+			Chosen[row] = ChooseCore(row, Positions, Velocities, Formations, Preferred, Marching, Holding, grid, map, MaxTravel, nearest, planes, ref metrics, (row & 31) == SampleOffset);
 			Metrics[row] = metrics;
 		}
 	}
@@ -248,6 +254,7 @@ internal sealed class UnitAvoidance : IDisposable
 	private NativeArray<int> conflictCandidateCounts;
 
 	private NativeArray<BattlefieldWall> jobWalls;
+	private readonly float2 clearColumn;
 
 	private NativeArray<int> stalled;
 	private NativeArray<int2> recoveryCounts;
@@ -291,6 +298,9 @@ internal sealed class UnitAvoidance : IDisposable
 	private double recoveryMilliseconds;
 
 	private double chooseWallMilliseconds;
+	private double constraintSampleMilliseconds;
+	private int sampledOrcaRows;
+	private int nextSampleOffset;
 
 	private long recoveryAttempts;
 
@@ -310,7 +320,7 @@ internal sealed class UnitAvoidance : IDisposable
 
 	public long CandidatesExamined { get; private set; }
 
-	public AvoidanceStepMetrics Diagnostics => new AvoidanceStepMetrics(chooseMilliseconds, neighborSearchMilliseconds, neighborCandidates, orcaSolveMilliseconds, orcaMetrics.DirectSolves, orcaMetrics.Fallbacks, orcaMetrics.TrySolveCalls, conflictClosureMilliseconds, conflictSweeps, conflictCandidates, recoveryMilliseconds, recoveryAttempts, recoveryCandidates, parallelScheduleCompleteMilliseconds, chooseWallMilliseconds);
+	public AvoidanceStepMetrics Diagnostics => new AvoidanceStepMetrics(chooseMilliseconds, neighborSearchMilliseconds, neighborCandidates, orcaSolveMilliseconds, orcaMetrics.DirectSolves, orcaMetrics.Fallbacks, orcaMetrics.TrySolveCalls, conflictClosureMilliseconds, conflictSweeps, conflictCandidates, recoveryMilliseconds, recoveryAttempts, recoveryCandidates, parallelScheduleCompleteMilliseconds, chooseWallMilliseconds, constraintSampleMilliseconds, sampledOrcaRows);
 
 	public UnitAvoidance(int capacity, float maxTravel, BattlefieldMap map)
 	{
@@ -318,6 +328,7 @@ internal sealed class UnitAvoidance : IDisposable
 		hasMap = map != null;
 		mapMin = map?.Min ?? default(float2);
 		mapMax = map?.Max ?? default(float2);
+		clearColumn = map?.ClearColumn ?? default;
 		blocked = new bool[capacity];
 		conflictQueue = new int[capacity];
 		int num = map?.Walls.Length ?? 0;
@@ -411,6 +422,15 @@ internal sealed class UnitAvoidance : IDisposable
 		}
 	}
 
+	internal void ScheduleBattleSteering(BattleSteeringJob job, int count)
+	{
+		job.Map = new BattlefieldMapView(hasMap, mapMin, mapMax, jobWalls.AsReadOnly(), clearColumn);
+		job.Preferred = preferred;
+		job.Marching = marching;
+		job.Holding = holding;
+		job.Schedule(count, 64).Complete();
+	}
+
 	public void SetPreferred(int row, float2 position, float2 target, FormationMotion motion, BattlefieldMap map)
 	{
 		holding[row] = motion switch
@@ -435,6 +455,8 @@ internal sealed class UnitAvoidance : IDisposable
 		CandidatesExamined = 0L;
 		chooseMilliseconds = 0.0;
 		chooseWallMilliseconds = 0.0;
+		constraintSampleMilliseconds = 0.0;
+		sampledOrcaRows = 0;
 		neighborSearchMilliseconds = 0.0;
 		neighborCandidates = 0L;
 		orcaSolveMilliseconds = 0.0;
@@ -504,7 +526,7 @@ internal sealed class UnitAvoidance : IDisposable
 		{
 			Positions = positions, Preferred = preferred.AsReadOnly(), Chosen = chosen,
 			Stalled = stalled, Grid = grid.CreateView(), Counts = recoveryCounts,
-			Map = new BattlefieldMapView(hasMap, mapMin, mapMax, jobWalls.AsReadOnly()),
+			Map = new BattlefieldMapView(hasMap, mapMin, mapMax, jobWalls.AsReadOnly(), clearColumn),
 			Start = recoveryStart, MaxTravel = maxTravel
 		}.Run();
 		recoveryStart = (recoveryStart + 1) % positions.Length;
@@ -520,6 +542,7 @@ internal sealed class UnitAvoidance : IDisposable
 	[BurstCompile(CompileSynchronously = true)]
 	private struct RecoveryJob : IJob
 	{
+		private const int StalledThreshold = 8;
 		[ReadOnly] public NativeArray<float2>.ReadOnly Positions;
 		[ReadOnly] public NativeArray<float2>.ReadOnly Preferred;
 		[ReadOnly] public UnitSpatialGridView Grid;
@@ -533,6 +556,7 @@ internal sealed class UnitAvoidance : IDisposable
 		public void Execute()
 		{
 			int2 counts = default;
+			Span<float2> candidates = stackalloc float2[5];
 			for (int i = 0; i < Positions.Length; i++)
 			{
 				int row = (Start + i) % Positions.Length;
@@ -542,39 +566,61 @@ internal sealed class UnitAvoidance : IDisposable
 					Stalled[row] = 0;
 					continue;
 				}
-				Stalled[row] = math.min(Stalled[row] + 1, 8);
-				if (Stalled[row] < 8) continue;
+				int stalledTicks = Stalled[row];
+				if (stalledTicks > StalledThreshold)
+				{
+					Stalled[row] = stalledTicks - 1;
+					continue;
+				}
+				if (stalledTicks < StalledThreshold)
+				{
+					Stalled[row] = ++stalledTicks;
+					if (stalledTicks < StalledThreshold) continue;
+				}
 				float2 forward = math.normalizesafe(desired);
 				float2 right = new float2(forward.y, -forward.x);
 				float step = math.min(MaxTravel * 0.45f, math.length(desired));
-				if (TryMove(row, forward * step, ref counts) ||
-					TryMove(row, math.normalizesafe(forward + right) * step, ref counts) ||
-					TryMove(row, math.normalizesafe(forward - right) * step, ref counts) ||
-					TryMove(row, right * step, ref counts)) continue;
-				TryMove(row, -right * step, ref counts);
+				candidates[0] = forward * step;
+				candidates[1] = math.normalizesafe(forward + right) * step;
+				candidates[2] = math.normalizesafe(forward - right) * step;
+				candidates[3] = right * step;
+				candidates[4] = -right * step;
+				if (!Recover(row, candidates, ref counts))
+					// Local avoidance still runs each Tick. Stagger failed recovery probes.
+					Stalled[row] = StalledThreshold + 1 + (row & 3);
 			}
 			Counts[0] = counts;
 		}
 
-		private bool TryMove(int row, float2 delta, ref int2 counts)
+		private bool Recover(int row, Span<float2> candidates, ref int2 counts)
 		{
-			counts.x++;
 			float2 start = Positions[row];
-			float2 end = start + delta;
-			if (!Map.CanTraverse(start, end)) return false;
+			int possible = 0;
+			for (int i = 0; i < candidates.Length; i++)
+			{
+				counts.x++;
+				if (Map.CanTraverse(start, start + candidates[i]))
+					possible |= 1 << i;
+			}
+			if (possible == 0) return false;
+
 			var query = Grid.QueryRadius(start, 0.8f + 1.5f * MaxTravel + 0.0001f);
-			while (query.MoveNext())
+			while (possible != 0 && query.MoveNext())
 			{
 				int other = query.Current;
 				if (other == row) continue;
 				double2 offset = (double2)Positions[other] - (double2)start;
-				double2 finalOffset = (double2)(Positions[other] + Chosen[other]) - (double2)end;
-				if (!Overlaps(offset, finalOffset - offset)) continue;
-				counts.y += query.CandidatesExamined;
-				return false;
+				float2 otherEnd = Positions[other] + Chosen[other];
+				for (int remaining = possible; remaining != 0; remaining &= remaining - 1)
+				{
+					int i = math.tzcnt((uint)remaining);
+					double2 finalOffset = (double2)otherEnd - (double2)(start + candidates[i]);
+					if (Overlaps(offset, finalOffset - offset)) possible &= ~(1 << i);
+				}
 			}
 			counts.y += query.CandidatesExamined;
-			Chosen[row] = delta;
+			if (possible == 0) return false;
+			Chosen[row] = candidates[math.tzcnt((uint)possible)];
 			return true;
 		}
 	}
@@ -582,7 +628,7 @@ internal sealed class UnitAvoidance : IDisposable
 	private float2 Choose(int row, NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities, NativeArray<FormationSlot>.ReadOnly formations, UnitSpatialGrid grid)
 	{
 		ChooseMetrics metrics = default(ChooseMetrics);
-		BattlefieldMapView map = new BattlefieldMapView(hasMap, mapMin, mapMax, jobWalls.AsReadOnly());
+		BattlefieldMapView map = new BattlefieldMapView(hasMap, mapMin, mapMax, jobWalls.AsReadOnly(), clearColumn);
 		float2 result = (collectMetrics ? ChooseCoreDiagnostic(row, positions, velocities, formations, preferred.AsReadOnly(), marching.AsReadOnly(), holding.AsReadOnly(), grid.CreateView(), map, maxTravel, nearest.AsSpan(), planes.AsSpan(), ref metrics) : ChooseCore(row, positions, velocities, formations, preferred.AsReadOnly(), marching.AsReadOnly(), holding.AsReadOnly(), grid.CreateView(), map, maxTravel, nearest.AsSpan(), planes.AsSpan(), ref metrics));
 		CandidatesExamined += metrics.CandidatesExamined;
 		if (collectMetrics)
@@ -618,6 +664,7 @@ internal sealed class UnitAvoidance : IDisposable
 			HasMap = hasMap,
 			MapMin = mapMin,
 			MapMax = mapMax,
+			ClearColumn = clearColumn,
 			Walls = (jobWalls.IsCreated ? jobWalls.AsReadOnly() : default(NativeArray<BattlefieldWall>.ReadOnly)),
 			MaxTravel = maxTravel,
 			CollectMetrics = collectMetrics
@@ -649,6 +696,7 @@ internal sealed class UnitAvoidance : IDisposable
 	{
 		IJobParallelForExtensions.Schedule(new ChooseParallelJob
 		{
+			SampleOffset = BattleSimulation.OrcaSamplingEnabled ? (nextSampleOffset++ & 31) : -1,
 			Positions = positions,
 			Velocities = velocities,
 			Formations = formations,
@@ -666,6 +714,7 @@ internal sealed class UnitAvoidance : IDisposable
 			HasMap = hasMap,
 			MapMin = mapMin,
 			MapMax = mapMax,
+			ClearColumn = clearColumn,
 			Walls = (jobWalls.IsCreated ? jobWalls.AsReadOnly() : default(NativeArray<BattlefieldWall>.ReadOnly)),
 			MaxTravel = maxTravel
 		}, positions.Length, 32).Complete();
@@ -675,9 +724,24 @@ internal sealed class UnitAvoidance : IDisposable
 			CandidatesExamined += chooseMetrics.CandidatesExamined;
 			LastChooseHadManagedFallback |= chooseMetrics.ManagedFallback != 0;
 		}
+		if (BattleSimulation.OrcaSamplingEnabled)
+		{
+			var ratio = ProfilerUnsafeUtility.TimestampToNanosecondsConversionRatio;
+			double ms = (double)ratio.Numerator / ratio.Denominator * 0.000001;
+			int offset = (nextSampleOffset - 1) & 31;
+			for (int row = offset; row < positions.Length; row += 32)
+			{
+				ChooseMetrics m = chooseMetrics[row];
+				neighborSearchMilliseconds += m.NeighborTicks * ms;
+				constraintSampleMilliseconds += m.ConstraintTicks * ms;
+				orcaSolveMilliseconds += m.SolveTicks * ms;
+				sampledOrcaRows += m.Samples;
+				orcaMetrics.Fallbacks += m.OrcaMetrics.Fallbacks;
+			}
+		}
 	}
 
-	private static float2 ChooseCore(int row, NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities, NativeArray<FormationSlot>.ReadOnly formations, NativeArray<float2>.ReadOnly preferred, NativeArray<bool>.ReadOnly marching, NativeArray<bool>.ReadOnly holding, UnitSpatialGridView grid, BattlefieldMapView map, float maxTravel, Span<(int Row, float Distance)> nearest, Span<OrcaVelocity.Plane> planes, ref ChooseMetrics metrics)
+	private static float2 ChooseCore(int row, NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities, NativeArray<FormationSlot>.ReadOnly formations, NativeArray<float2>.ReadOnly preferred, NativeArray<bool>.ReadOnly marching, NativeArray<bool>.ReadOnly holding, UnitSpatialGridView grid, BattlefieldMapView map, float maxTravel, Span<(int Row, float Distance)> nearest, Span<OrcaVelocity.Plane> planes, ref ChooseMetrics metrics, bool sample = false)
 	{
 		if (holding[row])
 		{
@@ -685,9 +749,21 @@ internal sealed class UnitAvoidance : IDisposable
 		}
 		float2 @float = positions[row];
 		float2 desired = preferred[row];
-		int num = PrepareNeighbors(row, @float, positions, grid, maxTravel, nearest, ref metrics);
+		long start = sample ? ProfilerUnsafeUtility.Timestamp : 0;
+		int num = PrepareNeighbors(row, @float, grid, maxTravel, nearest, ref metrics);
+		long afterNeighbors = sample ? ProfilerUnsafeUtility.Timestamp : 0;
 		int num2 = BuildConstraints(row, @float, positions, ref desired, velocities, formations, preferred, marching, holding, map, maxTravel, num, nearest, planes);
-		float2 float2 = OrcaVelocity.Solve(planes.Slice(0, num2 + num), desired, maxTravel, num2);
+		long afterConstraints = sample ? ProfilerUnsafeUtility.Timestamp : 0;
+		float2 float2 = sample
+			? OrcaVelocity.Solve(planes.Slice(0, num2 + num), desired, maxTravel, num2, ref metrics.OrcaMetrics)
+			: OrcaVelocity.Solve(planes.Slice(0, num2 + num), desired, maxTravel, num2);
+		if (sample)
+		{
+			metrics.NeighborTicks = afterNeighbors - start;
+			metrics.ConstraintTicks = afterConstraints - afterNeighbors;
+			metrics.SolveTicks = ProfilerUnsafeUtility.Timestamp - afterConstraints;
+			metrics.Samples = 1;
+		}
 		if (!map.HasBounds)
 		{
 			return float2;
@@ -695,7 +771,7 @@ internal sealed class UnitAvoidance : IDisposable
 		return map.ConstrainMotion(@float, @float + float2);
 	}
 
-	private static float2 ChooseCoreDiagnostic(int row, NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities, NativeArray<FormationSlot>.ReadOnly formations, NativeArray<float2>.ReadOnly preferred, NativeArray<bool>.ReadOnly marching, NativeArray<bool>.ReadOnly holding, UnitSpatialGridView grid, BattlefieldMapView map, float maxTravel, Span<(int Row, float Distance)> nearest, Span<OrcaVelocity.Plane> planes, ref ChooseMetrics metrics)
+	private static float2 ChooseCoreDiagnostic(int row, NativeArray<float2>.ReadOnly positions, NativeArray<float2>.ReadOnly velocities, NativeArray<FormationSlot>.ReadOnly formations, NativeArray<float2>.ReadOnly preferred, NativeArray<bool>.ReadOnly marching, NativeArray<bool>.ReadOnly holding, UnitSpatialGridView grid, BattlefieldMapView map, float maxTravel, Span<(int Row, float Distance)> nearest, Span<OrcaVelocity.Plane> planes, ref ChooseMetrics metrics, bool sample = false)
 	{
 		if (holding[row])
 		{
@@ -704,7 +780,7 @@ internal sealed class UnitAvoidance : IDisposable
 		float2 @float = positions[row];
 		float2 desired = preferred[row];
 		long timestamp = Stopwatch.GetTimestamp();
-		int num = PrepareNeighbors(row, @float, positions, grid, maxTravel, nearest, ref metrics);
+		int num = PrepareNeighbors(row, @float, grid, maxTravel, nearest, ref metrics);
 		metrics.NeighborSearchMilliseconds += ElapsedMilliseconds(timestamp);
 		int num2 = BuildConstraints(row, @float, positions, ref desired, velocities, formations, preferred, marching, holding, map, maxTravel, num, nearest, planes);
 		long timestamp2 = Stopwatch.GetTimestamp();
@@ -717,13 +793,13 @@ internal sealed class UnitAvoidance : IDisposable
 		return map.ConstrainMotion(@float, @float + float2);
 	}
 
-	private static int PrepareNeighbors(int row, float2 position, NativeArray<float2>.ReadOnly positions, UnitSpatialGridView grid, float maxTravel, Span<(int Row, float Distance)> nearest, ref ChooseMetrics metrics)
+	private static int PrepareNeighbors(int row, float2 position, UnitSpatialGridView grid, float maxTravel, Span<(int Row, float Distance)> nearest, ref ChooseMetrics metrics)
 	{
 		float num = 0.8f + 3f * maxTravel;
-		int num2 = FindNearest(row, position, positions, grid, num, nearest, ref metrics);
+		int num2 = FindNearest(row, position, grid, num, nearest, ref metrics);
 		if (num2 < 16)
 		{
-			num2 = FindNearest(row, position, positions, grid, 0.8f + 2f * maxTravel * 6f, nearest, ref metrics, num2, num);
+			num2 = FindNearest(row, position, grid, 0.8f + 2f * maxTravel * 6f, nearest, ref metrics, num2, num);
 		}
 		return num2;
 	}
@@ -772,24 +848,12 @@ internal sealed class UnitAvoidance : IDisposable
 		return num;
 	}
 
-	private static int FindNearest(int row, float2 position, NativeArray<float2>.ReadOnly positions, UnitSpatialGridView grid, float radius, Span<(int Row, float Distance)> nearest, ref ChooseMetrics metrics, int count = 0, float skipThroughRadius = 0f)
+	private static int FindNearest(int row, float2 position, UnitSpatialGridView grid, float radius, Span<(int Row, float Distance)> nearest, ref ChooseMetrics metrics, int count = 0, float skipThroughRadius = 0f)
 	{
-		float num = skipThroughRadius * skipThroughRadius;
-		RadiusQuery radiusQuery = grid.QueryRadius(position, radius);
-		while (radiusQuery.MoveNext())
-		{
-			int current = radiusQuery.Current;
-			if (current != row)
-			{
-				float num2 = math.distancesq(positions[current], position);
-				if (!(skipThroughRadius > 0f) || !(num2 <= num))
-				{
-					InsertNearest(nearest, ref count, current, num2);
-				}
-			}
-		}
-		metrics.CandidatesExamined += radiusQuery.CandidatesExamined;
-		metrics.NeighborCandidates += radiusQuery.CandidatesExamined;
+		long examined = 0;
+		count = grid.FindNearestNeighbors(row, position, radius, skipThroughRadius, nearest, count, ref examined);
+		metrics.CandidatesExamined += examined;
+		metrics.NeighborCandidates += examined;
 		return count;
 	}
 

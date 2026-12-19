@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
+using Unity.Burst;
 using Unity.Collections;
+using Unity.Jobs;
 using Unity.Mathematics;
 
 namespace BattleScale.Simulation
@@ -24,6 +26,10 @@ internal sealed class UnitSpatialGrid : IDisposable
 	private NativeArray<int> teamWriteHeads;
 
 	private NativeArray<int> teamRows;
+	private NativeArray<int> cellByRow;
+	private NativeArray<int> squadTeams;
+	private NativeArray<int> buildError;
+	private NativeArray<FormationSlot> emptyFormations;
 
 	private readonly int cellCount;
 
@@ -65,6 +71,10 @@ internal sealed class UnitSpatialGrid : IDisposable
 				teamStarts = new NativeArray<int>((cellCount + 1) * 2, Allocator.Persistent);
 				teamWriteHeads = new NativeArray<int>(cellCount * 2, Allocator.Persistent);
 				teamRows = new NativeArray<int>(capacity, Allocator.Persistent);
+				cellByRow = new NativeArray<int>(capacity, Allocator.Persistent);
+				squadTeams = new NativeArray<int>(capacity, Allocator.Persistent);
+				buildError = new NativeArray<int>(1, Allocator.Persistent);
+				emptyFormations = new NativeArray<FormationSlot>(0, Allocator.Persistent);
 			}
 			catch
 			{
@@ -80,10 +90,10 @@ internal sealed class UnitSpatialGrid : IDisposable
 		{
 			throw new ArgumentException("The snapshot exceeds grid capacity.", "snapshot");
 		}
-		RebuildCore(snapshot, default(NativeArray<FormationSlot>.ReadOnly), null, buildTeams: false);
+		RebuildCore(snapshot, default(NativeArray<FormationSlot>.ReadOnly), null, buildTeams: false, useBurst: false);
 	}
 
-	public void Rebuild(NativeArray<float2>.ReadOnly snapshot, NativeArray<FormationSlot>.ReadOnly formations, SquadFrame[] squads)
+	public void Rebuild(NativeArray<float2>.ReadOnly snapshot, NativeArray<FormationSlot>.ReadOnly formations, SquadFrame[] squads, bool useBurst = false)
 	{
 		if (snapshot.Length > rows.Length)
 		{
@@ -93,86 +103,117 @@ internal sealed class UnitSpatialGrid : IDisposable
 		{
 			throw new ArgumentException("Team indexing requires one formation per unit and at least one squad.");
 		}
-		RebuildCore(snapshot, formations, squads, buildTeams: true);
+		RebuildCore(snapshot, formations, squads, buildTeams: true, useBurst: useBurst);
 	}
 
-	private void RebuildCore(NativeArray<float2>.ReadOnly snapshot, NativeArray<FormationSlot>.ReadOnly formations, SquadFrame[] squads, bool buildTeams)
+	private void RebuildCore(NativeArray<float2>.ReadOnly snapshot, NativeArray<FormationSlot>.ReadOnly formations, SquadFrame[] squads, bool buildTeams, bool useBurst)
 	{
 		long timestamp = Stopwatch.GetTimestamp();
 		positions = snapshot;
 		hasTeamPartition = false;
-		for (int i = 0; i < writeHeads.Length; i++)
+		int squadCount = buildTeams ? squads.Length : 0;
+		if (squadTeams.Length < squadCount)
 		{
-			writeHeads[i] = 0;
+			var storage = new NativeArray<int>(squadCount, Allocator.Persistent);
+			squadTeams.Dispose();
+			squadTeams = storage;
 		}
-		if (buildTeams)
+		for (int i = 0; i < squadCount; i++) squadTeams[i] = squads[i].Team;
+		var build = new BuildGridJob
 		{
-			for (int j = 0; j < teamWriteHeads.Length; j++)
-			{
-				teamWriteHeads[j] = 0;
-			}
-		}
-		for (int k = 0; k < positions.Length; k++)
-		{
-			if (!math.all(math.isfinite(positions[k])))
-			{
-				continue;
-			}
-			int num = CellIndex(positions[k]);
-			writeHeads[num]++;
-			if (buildTeams)
-			{
-				int squad = formations[k].Squad;
-				if ((uint)squad >= (uint)squads.Length || (uint)squads[squad].Team >= 2u)
-				{
-					throw new ArgumentException("Team indexing requires valid squad and team identifiers.");
-				}
-				teamWriteHeads[squads[squad].Team * cellCount + num]++;
-			}
-		}
-		int num2 = 0;
-		for (int l = 0; l < writeHeads.Length; l++)
-		{
-			starts[l] = num2;
-			num2 += writeHeads[l];
-			writeHeads[l] = starts[l];
-		}
-		starts[writeHeads.Length] = num2;
-		if (buildTeams)
-		{
-			int num3 = 0;
-			for (int m = 0; m < 2; m++)
-			{
-				int num4 = m * (cellCount + 1);
-				int num5 = m * cellCount;
-				for (int n = 0; n < cellCount; n++)
-				{
-					teamStarts[num4 + n] = num3;
-					num3 += teamWriteHeads[num5 + n];
-					teamWriteHeads[num5 + n] = teamStarts[num4 + n];
-				}
-				teamStarts[num4 + cellCount] = num3;
-			}
-		}
-		for (int num6 = 0; num6 < positions.Length; num6++)
-		{
-			if (math.all(math.isfinite(positions[num6])))
-			{
-				int num7 = CellIndex(positions[num6]);
-				int num8 = writeHeads[num7];
-				rows[num8] = num6;
-				writeHeads[num7] = num8 + 1;
-				if (buildTeams)
-				{
-					int index = squads[formations[num6].Squad].Team * cellCount + num7;
-					int num9 = teamWriteHeads[index];
-					teamRows[num9] = num6;
-					teamWriteHeads[index] = num9 + 1;
-				}
-			}
-		}
+			Positions = positions, Formations = buildTeams ? formations : emptyFormations.AsReadOnly(),
+			Origin = origin, Size = size, CellWidth = cellWidth, CellCount = cellCount,
+			Starts = starts, Heads = writeHeads, Rows = rows, CellByRow = cellByRow,
+			SquadCount = squadCount, SquadTeams = squadTeams.AsReadOnly(),
+			TeamStarts = teamStarts, TeamHeads = teamWriteHeads, TeamRows = teamRows, Error = buildError
+		};
+		if (useBurst) build.Run();
+		else build.Execute();
+		if (buildError[0] != 0)
+			throw new ArgumentException("Team indexing requires valid squad and team identifiers.");
 		hasTeamPartition = buildTeams;
-		BuildMilliseconds = (double)(Stopwatch.GetTimestamp() - timestamp) * (1000.0 / (double)Stopwatch.Frequency);
+		BuildMilliseconds = (double)(Stopwatch.GetTimestamp() - timestamp) * 1000.0 / Stopwatch.Frequency;
+	}
+
+	[BurstCompile(CompileSynchronously = true)]
+	private struct BuildGridJob : IJob
+	{
+		[ReadOnly] public NativeArray<float2>.ReadOnly Positions;
+		[ReadOnly] public NativeArray<FormationSlot>.ReadOnly Formations;
+		[ReadOnly] public NativeArray<int>.ReadOnly SquadTeams;
+		public float2 Origin;
+		public int2 Size;
+		public float CellWidth;
+		public int CellCount;
+		public int SquadCount;
+		public NativeArray<int> Starts, Heads, Rows, CellByRow;
+		public NativeArray<int> TeamStarts, TeamHeads, TeamRows;
+		[WriteOnly] public NativeArray<int> Error;
+
+		public void Execute()
+		{
+			Error[0] = 0;
+			for (int i = 0; i < Heads.Length; i++) Heads[i] = 0;
+			if (SquadCount > 0)
+				for (int i = 0; i < TeamHeads.Length; i++) TeamHeads[i] = 0;
+
+			for (int row = 0; row < Positions.Length; row++)
+			{
+				float2 position = Positions[row];
+				if (!math.all(math.isfinite(position)))
+				{
+					CellByRow[row] = -1;
+					continue;
+				}
+				int2 xy = (int2)math.clamp(math.floor(((double2)position - Origin) / CellWidth),
+					new double2(0), new double2(Size.x - 1, Size.y - 1));
+				int cell = xy.y * Size.x + xy.x;
+				CellByRow[row] = cell;
+				Heads[cell]++;
+				if (SquadCount == 0) continue;
+				int squad = Formations[row].Squad;
+				if ((uint)squad >= (uint)SquadCount || (uint)SquadTeams[squad] >= 2u)
+				{
+					Error[0] = 1;
+					return;
+				}
+				TeamHeads[SquadTeams[squad] * CellCount + cell]++;
+			}
+
+			Prefix(Heads, Starts, 0, 0, CellCount, 0);
+			if (SquadCount > 0)
+			{
+				int secondTeam = Prefix(TeamHeads, TeamStarts, 0, 0, CellCount, 0);
+				Prefix(TeamHeads, TeamStarts, CellCount, CellCount + 1, CellCount, secondTeam);
+			}
+
+			// Scatter in original row order for deterministic equal-distance lookups.
+			for (int row = 0; row < Positions.Length; row++)
+			{
+				int cell = CellByRow[row];
+				if (cell < 0) continue;
+				Rows[Heads[cell]++] = row;
+				if (SquadCount > 0)
+				{
+					int key = SquadTeams[Formations[row].Squad] * CellCount + cell;
+					TeamRows[TeamHeads[key]++] = row;
+				}
+			}
+		}
+
+		private static int Prefix(NativeArray<int> counts, NativeArray<int> output,
+			int countOffset, int outputOffset, int length, int next)
+		{
+			for (int i = 0; i < length; i++)
+			{
+				int count = counts[countOffset + i];
+				output[outputOffset + i] = next;
+				counts[countOffset + i] = next;
+				next += count;
+			}
+			output[outputOffset + length] = next;
+			return next;
+		}
 	}
 
 	public RadiusQuery QueryRadius(float2 center, float radius)
@@ -207,19 +248,12 @@ internal sealed class UnitSpatialGrid : IDisposable
 		return teamStarts.GetSubArray(team * (cellCount + 1), cellCount + 1).AsReadOnly();
 	}
 
-	private int CellIndex(float2 point)
-	{
-		int2 @int = CellOf(point);
-		return @int.y * size.x + @int.x;
-	}
-
-	private int2 CellOf(double2 point)
-	{
-		return (int2)math.clamp(math.floor((point - origin) / cellWidth), new double2(0), new double2(size.x - 1, size.y - 1));
-	}
-
 	public void Dispose()
 	{
+		if (cellByRow.IsCreated) cellByRow.Dispose();
+		if (squadTeams.IsCreated) squadTeams.Dispose();
+		if (buildError.IsCreated) buildError.Dispose();
+		if (emptyFormations.IsCreated) emptyFormations.Dispose();
 		if (teamRows.IsCreated)
 		{
 			teamRows.Dispose();

@@ -32,6 +32,9 @@ public readonly struct AvoidanceStepMetrics
 
 	public double ChooseWallMilliseconds { get; }
 
+	public double ConstraintSampleMilliseconds { get; }
+	public int SampledOrcaRows { get; }
+
 	public AvoidanceStepMetrics(double chooseMilliseconds, double neighborSearchMilliseconds, long neighborCandidates, double orcaSolveMilliseconds, long orcaDirectSolves, long orcaFallbacks, long orcaTrySolveCalls, double conflictClosureMilliseconds, long conflictSweeps, long conflictCandidates, double recoveryMilliseconds, long recoveryAttempts, long recoveryCandidates)
 		: this(chooseMilliseconds, neighborSearchMilliseconds, neighborCandidates, orcaSolveMilliseconds, orcaDirectSolves, orcaFallbacks, orcaTrySolveCalls, conflictClosureMilliseconds, conflictSweeps, conflictCandidates, recoveryMilliseconds, recoveryAttempts, recoveryCandidates, 0.0, 0.0)
 	{
@@ -42,7 +45,8 @@ public readonly struct AvoidanceStepMetrics
 	{
 	}
 
-	public AvoidanceStepMetrics(double chooseMilliseconds, double neighborSearchMilliseconds, long neighborCandidates, double orcaSolveMilliseconds, long orcaDirectSolves, long orcaFallbacks, long orcaTrySolveCalls, double conflictClosureMilliseconds, long conflictSweeps, long conflictCandidates, double recoveryMilliseconds, long recoveryAttempts, long recoveryCandidates, double parallelScheduleCompleteMilliseconds, double chooseWallMilliseconds)
+	public AvoidanceStepMetrics(double chooseMilliseconds, double neighborSearchMilliseconds, long neighborCandidates, double orcaSolveMilliseconds, long orcaDirectSolves, long orcaFallbacks, long orcaTrySolveCalls, double conflictClosureMilliseconds, long conflictSweeps, long conflictCandidates, double recoveryMilliseconds, long recoveryAttempts, long recoveryCandidates, double parallelScheduleCompleteMilliseconds, double chooseWallMilliseconds,
+		double constraintSampleMilliseconds = 0, int sampledOrcaRows = 0)
 	{
 		ChooseMilliseconds = chooseMilliseconds;
 		NeighborSearchMilliseconds = neighborSearchMilliseconds;
@@ -59,6 +63,8 @@ public readonly struct AvoidanceStepMetrics
 		RecoveryCandidates = recoveryCandidates;
 		ParallelScheduleCompleteMilliseconds = parallelScheduleCompleteMilliseconds;
 		ChooseWallMilliseconds = chooseWallMilliseconds;
+		ConstraintSampleMilliseconds = constraintSampleMilliseconds;
+		SampledOrcaRows = sampledOrcaRows;
 	}
 }
 }

@@ -13,21 +13,24 @@ internal readonly struct BattlefieldMapView
 	private readonly float2 max;
 
 	private readonly NativeArray<BattlefieldWall>.ReadOnly walls;
+	private readonly float2 clearColumn;
 
 	internal bool HasBounds => hasBounds;
 
 	internal int WallCount => walls.Length;
 
-	public BattlefieldMapView(bool hasBounds, float2 min, float2 max, NativeArray<BattlefieldWall>.ReadOnly walls)
+	public BattlefieldMapView(bool hasBounds, float2 min, float2 max, NativeArray<BattlefieldWall>.ReadOnly walls, float2 clearColumn)
 	{
 		this.hasBounds = hasBounds;
 		this.min = min;
 		this.max = max;
 		this.walls = walls;
+		this.clearColumn = clearColumn;
 	}
 
 	internal int WriteWallConstraints(float2 position, float travel, Span<OrcaVelocity.Plane> planes)
 	{
+		if (position.x - travel > clearColumn.x && position.x + travel < clearColumn.y) return 0;
 		int result = 0;
 		for (int i = 0; i < walls.Length; i++)
 		{
@@ -77,12 +80,14 @@ internal readonly struct BattlefieldMapView
 		{
 			return false;
 		}
+		float left = math.min(from.x, to.x);
+		float right = math.max(from.x, to.x);
+		if (left > clearColumn.x && right < clearColumn.y) return true;
 		float2 displacement = to - from;
 		for (int i = 0; i < walls.Length; i++)
 		{
 			BattlefieldWall battlefieldWall = walls[i];
-			if (math.max(from.x, to.x) < battlefieldWall.Min.x - 0.4f ||
-				math.min(from.x, to.x) > battlefieldWall.Max.x + 0.4f) continue;
+			if (right < battlefieldWall.Min.x - 0.4f || left > battlefieldWall.Max.x + 0.4f) continue;
 			float2 lower = battlefieldWall.Min - 0.4f;
 			float2 upper = battlefieldWall.Max + 0.4f;
 			if (IntersectsBox(from, displacement, lower, upper))

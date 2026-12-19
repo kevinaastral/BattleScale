@@ -46,11 +46,13 @@ namespace BattleScale.UnityHost
                     double.IsNaN(warmupSeconds) || double.IsInfinity(warmupSeconds) ||
                     double.IsNaN(sampleSeconds) || double.IsInfinity(sampleSeconds) ||
                     sampleSeconds < 1 || sampleSeconds > 600 || width < 320 || height < 200 ||
-                    (battleDemo && (units != 10000 || renderOnly)) ||
+                    (battleDemo && ((units != 10000 && units != 40000) || renderOnly)) ||
                     (targetFps != -1 && (targetFps < 1 || targetFps > 360)) || vSync < 0 || vSync > 1)
-                    throw new ArgumentOutOfRangeException("benchmark configuration", "Use an even population >= 4, warmup 0..600 s, sample 1..600 s, resolution >= 320x200, target FPS -1 (unlimited) or 1..360, and VSync 0 or 1. BattleDemo mode requires exactly 10,000 units and simulation enabled.");
+                    throw new ArgumentOutOfRangeException("benchmark configuration", "Use an even population >= 4, warmup 0..600 s, sample 1..600 s, resolution >= 320x200, target FPS -1 (unlimited) or 1..360, and VSync 0 or 1. BattleDemo mode requires 10,000 or 40,000 units and simulation enabled.");
 
-                var setup = battleDemo ? CreateBattleDemo() : BattleScaleBenchmark.CreateRenderedOpenBattlefield(units);
+                var setup = battleDemo ? CreateBattleDemo(units) : BattleScaleBenchmark.CreateRenderedOpenBattlefield(units);
+                BattleSimulation.OrcaSamplingEnabled = Array.IndexOf(args, "-benchOrcaSample") >= 0;
+                BattleSimulation.PhaseMetricsEnabled = BattleSimulation.OrcaSamplingEnabled || Array.IndexOf(args, "-benchPhases") >= 0;
                 host.BeginRenderedBenchmark(setup.Spawns, setup.Map, measureCpuTime: true,
                     startsBattle: setup.StartsBattle, baselineCamera: baselineCamera);
                 Screen.fullScreenMode = FullScreenMode.Windowed;
@@ -112,21 +114,21 @@ namespace BattleScale.UnityHost
             return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
         }
 
-        private static BattleScaleBenchmark.ScenarioSetup CreateBattleDemo()
+        private static BattleScaleBenchmark.ScenarioSetup CreateBattleDemo(int units)
         {
-            SquadSpawn[] spawns = BattleHost.CreateBattleDemoSpawns();
+            SquadSpawn[] spawns = BattleHost.CreateBattleDemoSpawns(units / 10000);
 
             int[] sizes = new int[spawns.Length];
             for (int i = 0; i < spawns.Length; i++) sizes[i] = spawns[i].MemberCount;
             return new BattleScaleBenchmark.ScenarioSetup
             {
                 Spawns = spawns,
-                Map = BattleHost.CreateBattleMap(),
+                Map = BattleHost.CreateBattleMap(units / 10000),
                 SquadSizes = sizes,
                 Destinations = null,
                 StartsBattle = true,
-                ActiveUnits0 = 5000,
-                ActiveUnits1 = 5000
+                ActiveUnits0 = units / 2,
+                ActiveUnits1 = units / 2
             };
         }
 
@@ -146,6 +148,7 @@ namespace BattleScale.UnityHost
             private readonly int[] ticksPerFrame;
             private readonly bool[] focusedFrames;
             private readonly double[] tickMilliseconds, gridMilliseconds, tickElapsedSeconds;
+            private readonly BattleStepMetrics[] phases;
             private readonly long[] queryCandidates, allocatedBytes;
             private readonly long[] updateAllocatedBytes, unityTotalAllocatedBytes, unityTotalReservedBytes;
             private readonly long[] monoUsedBytes, processWorkingSetBytes, drawCalls;
@@ -206,6 +209,7 @@ namespace BattleScale.UnityHost
                 timingBuffer = captureFrameTimings ? new FrameTiming[64] : null;
                 timingSamples = captureFrameTimings ? new TimedFrameTiming[timingCapacity] : null;
                 tickMilliseconds = new double[tickCapacity];
+                phases = new BattleStepMetrics[tickCapacity];
                 gridMilliseconds = new double[tickCapacity];
                 tickElapsedSeconds = new double[tickCapacity];
                 queryCandidates = new long[tickCapacity];
@@ -403,6 +407,7 @@ namespace BattleScale.UnityHost
                     throw new InvalidOperationException("Rendered Tick sample capacity exceeded.");
                 tickElapsedSeconds[tickSampleCount] = elapsedSeconds;
                 tickMilliseconds[tickSampleCount] = frame.StepMilliseconds;
+                phases[tickSampleCount] = frame.StepMetrics;
                 gridMilliseconds[tickSampleCount] = frame.GridBuildMilliseconds;
                 queryCandidates[tickSampleCount] = frame.CandidatesExamined;
                 allocatedBytes[tickSampleCount] = allocated;
@@ -464,14 +469,25 @@ namespace BattleScale.UnityHost
 
             private string TicksCsv()
             {
-                var csv = new StringBuilder("SampleTick,ElapsedSeconds,StepMilliseconds,GridBuildMilliseconds,QueryCandidates,AllocatedBytes,AliveTeam0,AliveTeam1\n");
+                var csv = new StringBuilder("SampleTick,ElapsedSeconds,StepMilliseconds,GridBuildMilliseconds,QueryCandidates,AllocatedBytes,AliveTeam0,AliveTeam1,TargetMs,PreferredMs,ChooseMs,ClosureMs,RecoveryMs,CombatMs,NeighborSampleMs,ConstraintSampleMs,SolveSampleMs,OrcaSampleRows,OrcaFallbacks\n");
                 for (int i = 0; i < tickSampleCount; i++)
                     csv.Append(i.ToString(CultureInfo.InvariantCulture)).Append(',').Append(Format6(tickElapsedSeconds[i])).Append(',')
                         .Append(Format6(tickMilliseconds[i])).Append(',').Append(Format6(gridMilliseconds[i])).Append(',')
                         .Append(queryCandidates[i].ToString(CultureInfo.InvariantCulture)).Append(',')
                         .Append(allocatedBytes[i].ToString(CultureInfo.InvariantCulture)).Append(',')
                         .Append(alive0[i].ToString(CultureInfo.InvariantCulture)).Append(',')
-                        .Append(alive1[i].ToString(CultureInfo.InvariantCulture)).Append('\n');
+                        .Append(alive1[i].ToString(CultureInfo.InvariantCulture)).Append(',')
+                        .Append(Format6(phases[i].TargetPreparationMilliseconds)).Append(',')
+                        .Append(Format6(phases[i].PreferredTargetMilliseconds)).Append(',')
+                        .Append(Format6(phases[i].Avoidance.ChooseWallMilliseconds)).Append(',')
+                        .Append(Format6(phases[i].Avoidance.ConflictClosureMilliseconds)).Append(',')
+                        .Append(Format6(phases[i].Avoidance.RecoveryMilliseconds)).Append(',')
+                        .Append(Format6(phases[i].CombatResolveMilliseconds)).Append(',')
+                        .Append(Format6(phases[i].Avoidance.NeighborSearchMilliseconds)).Append(',')
+                        .Append(Format6(phases[i].Avoidance.ConstraintSampleMilliseconds)).Append(',')
+                        .Append(Format6(phases[i].Avoidance.OrcaSolveMilliseconds)).Append(',')
+                        .Append(phases[i].Avoidance.SampledOrcaRows.ToString(CultureInfo.InvariantCulture)).Append(',')
+                        .Append(phases[i].Avoidance.OrcaFallbacks.ToString(CultureInfo.InvariantCulture)).Append('\n');
                 return csv.ToString();
             }
 
@@ -484,7 +500,7 @@ namespace BattleScale.UnityHost
                 string population = tickSampleCount == 0
                     ? "n/a"
                     : $"team 0 {Min(alive0, tickSampleCount)} / {Max(alive0, tickSampleCount)}; team 1 {Min(alive1, tickSampleCount)} / {Max(alive1, tickSampleCount)}";
-                return $"Scenario: {(battleDemo ? "BattleDemo (default 10,000-unit battle)" : "Open Battlefield")}\nMode: {(renderOnly ? "render-only frozen snapshot (Simulation.Step skipped)" : "simulation plus rendering")}\nUnits: {units}\nWarmup seconds: {Format4(warmupSeconds)}\nSample seconds: {Format4(sampleSeconds)}\n" +
+                return $"Scenario: {(battleDemo ? "BattleDemo (reinforced battle)" : "Open Battlefield")}\nMode: {(renderOnly ? "render-only frozen snapshot (Simulation.Step skipped)" : "simulation plus rendering")}\nUnits: {units}\nWarmup seconds: {Format4(warmupSeconds)}\nSample seconds: {Format4(sampleSeconds)}\n" +
                     $"Sampled frames: {frameCount}\nSampled Ticks: {tickSampleCount}\nAccepted initial move orders: {acceptedOrders}\n" +
                     $"Camera target/yaw/pitch/distance: {cameraPose}\n" +
                     (battleDemo ? $"Attacks by team 0/1: {totalAttacks0} / {totalAttacks1}\nFinal battle outcome: {finalOutcome}\n" : $"Measured travel meters team 0/1: {Format4(traveled0 - sampleStartTravel0)} / {Format4(traveled1 - sampleStartTravel1)}\n") +
@@ -515,7 +531,7 @@ namespace BattleScale.UnityHost
                 $"Platform: {Application.platform}\nOS: {SystemInfo.operatingSystem}\nCPU: {SystemInfo.processorType} ({SystemInfo.processorCount} logical processors)\nRAM MB: {SystemInfo.systemMemorySize}\n" +
                 $"Graphics: {SystemInfo.graphicsDeviceType} / {SystemInfo.graphicsDeviceName}\nRendering: headful Windows Player; frame intervals measured between Update starts\n" +
                 (captureFrameTimings ? $"Frame timing capture: {timingStatus}; Frame Timing Stats enabled={FrameTimingManager.IsFeatureEnabled()}; dynamic resolution supported={SystemInfo.supportsDynamicResolution}; CPU timer frequency={FrameTimingManager.GetCpuTimerFrequency()}; GPU timer frequency={FrameTimingManager.GetGpuTimerFrequency()}\n" : "Frame timing capture: disabled\n") +
-                $"Scenario: {(battleDemo ? "default 10,000-unit BattleDemo" : "Open Battlefield")}\nMode: {(renderOnly ? "render-only frozen snapshot; simulation Steps skipped" : "simulation plus rendering")}\n" +
+                $"Scenario: {(battleDemo ? "reinforced BattleDemo" : "Open Battlefield")}\nMode: {(renderOnly ? "render-only frozen snapshot; simulation Steps skipped" : "simulation plus rendering")}\n" +
                 $"Memory samples: benchmark Session.Update managed bytes; GC Allocated In Frame ProfilerRecorder valid={gcAllocatedFrameRecorder.Valid}; Unity total allocated/reserved; Mono used; Native Used Memory ProfilerRecorder valid={nativeMemoryRecorder.Valid}; process working set (n/a on read failure).\n" +
                 $"Draw Calls ProfilerRecorder available: {drawCallsSupported}\n" +
                 $"Camera target/yaw/pitch/distance: {cameraPose}\n" +

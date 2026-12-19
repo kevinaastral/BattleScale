@@ -1,0 +1,24 @@
+﻿Unity: 6000.5.11f1
+Build GUID: b9c8c81fd7d349ec939792766cbcea0b
+Source revision: unspecified
+Platform: WindowsPlayer
+OS: Windows 11  (10.0.26300)
+CPU: 12th Gen Intel(R) Core(TM) i5-12600KF (16 logical processors)
+RAM MB: 32581
+Graphics: Direct3D12 / AMD Radeon RX 7800 XT
+Rendering: headful Windows Player; frame intervals measured between Update starts
+Frame timing capture: disabled
+Scenario: default 10,000-unit BattleDemo
+Mode: simulation plus rendering
+Memory samples: benchmark Session.Update managed bytes; GC Allocated In Frame ProfilerRecorder valid=False; Unity total allocated/reserved; Mono used; Native Used Memory ProfilerRecorder valid=False; process working set (n/a on read failure).
+Draw Calls ProfilerRecorder available: False
+Camera target/yaw/pitch/distance: target=(0.00,0.00,0.00) m; yaw=8.95 deg; pitch=27.95 deg; distance=180.00 m
+Window requested/actual: 1920x1080 / 1920x1080
+VSync count: 0
+Requested target FPS: -1
+Effective targetFrameRate: -1
+Warmup/sample seconds: 8.0000 / 16.0000
+Units: 40000
+Map min/max: (-110.0000,-260.0000) / (110.0000,260.0000)
+Orders: BattleDemo starts directly in battle; no movement orders are injected.
+FrameMilliseconds is wall time between rendered-frame Update starts; LateUpdateCpuMilliseconds is host-side CPU time for the full LateUpdate drawing work, including transform preparation and render-command submission, not GPU time. Simulation StepMilliseconds is reported separately.

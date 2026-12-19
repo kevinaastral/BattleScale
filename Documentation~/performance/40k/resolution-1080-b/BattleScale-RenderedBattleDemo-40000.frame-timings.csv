@@ -1,0 +1,2 @@
+TimingSample,FrameStartTimestamp,RetrievedElapsedSeconds,CpuFrameMilliseconds,CpuMainThreadMilliseconds,CpuRenderThreadMilliseconds,CpuPresentWaitMilliseconds,GpuFrameMilliseconds,TimingStatus
+,,,,,,,,unsupported-feature-disabled

@@ -1,0 +1,36 @@
+﻿Scenario: BattleDemo (reinforced battle)
+Mode: simulation plus rendering
+Units: 40000
+Warmup seconds: 8.0000
+Sample seconds: 16.0000
+Sampled frames: 1058
+Sampled Ticks: 320
+Accepted initial move orders: 0
+Camera target/yaw/pitch/distance: target=(0.00,0.00,0.00) m; yaw=8.95 deg; pitch=27.95 deg; distance=180.00 m
+Attacks by team 0/1: 40560 / 40050
+Final battle outcome: Ongoing
+Frame P50/P95/P99 ms: 9.0756 / 30.4737 / 33.7095
+LateUpdate CPU P50/P95/P99 ms: 7.5196 / 8.8183 / 9.6278
+Simulation Tick P50/P95/P99 ms: 18.3313 / 21.5747 / 24.1701
+Grid P50/P95/P99 ms: 0.3124 / 0.3812 / 0.4866
+Benchmark session Update managed bytes/frame P50/P95/P99: 0 / 0 / 0
+Unity GC Allocated In Frame P50/P95/P99: n/a
+Unity total allocated bytes P50/P95/P99: 174913728 / 178422431 / 178560117
+Unity total reserved bytes P50/P95/P99: 260067328 / 260067328 / 260067328
+Mono used bytes P50/P95/P99: 14839808 / 15368192 / 15454208
+Native used bytes P50/P95/P99: n/a
+Process working set bytes P50/P95/P99: 0 / 0 / 0
+Draw Calls P50/P95/P99: n/a
+Query candidates P50/P95/P99: 6350615 / 8727773 / 10595069
+Managed bytes/Tick P50/P95/P99: 0 / 0 / 0
+Alive unit ranges: team 0 19976 / 20000; team 1 19976 / 20000
+Focused sampled frames: 314 / 1058
+Frame timing capture status: unsupported-feature-disabled
+Unique timing rows: 0; CPU timing rows: 0; GPU timing rows: 0; empty polls: 0; duplicate/old reads: 0
+FrameTiming CPU frame P50/P95/P99 ms: n/a
+FrameTiming GPU capture status: unsupported-feature-disabled
+FrameTiming GPU P50/P95/P99 ms: n/a
+FrameTimingManager GPU time is reported only for positive finite GPU samples; missing/zero GPU values are not measurements. Timing rows retain Unity's frameStartTimestamp because completed samples can arrive late.
+Window: 1920x1080; requested 1920x1080
+VSync count: 0; targetFrameRate: -1
+LateUpdate CPU time covers host-side drawing work, including unit transform preparation and render-command submission; it is not GPU execution time.

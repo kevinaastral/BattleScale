@@ -27,7 +27,9 @@ namespace BattleScale.UnityHost
         private const int AttackTrailCapacity = 512;
         private const int ProjectileImpactCapacity = 511;
         private const int DeathVisualCapacity = 128;
-        private const int VisualUnitCapacity = TeamCount * BattleSquadsPerTeam * BattleUnitsPerSquad;
+        private const int VisualUnitCapacity = 40000;
+        private int battleSectors = 1;
+        private static float SectorZ(int sector, int sectors) => (sector - (sectors - 1) * 0.5f) * 130f;
         private const float AttackVisualDuration = 0.45f;
         private readonly long[] strikeIds = new long[VisualUnitCapacity];
         private readonly long[] strikeTicks = new long[VisualUnitCapacity];
@@ -330,7 +332,14 @@ namespace BattleScale.UnityHost
 
             string[] args = System.Environment.GetCommandLineArgs();
             if (System.Array.IndexOf(args, "-recordBattle") < 0)
+            {
+                if (CommandArgument(args, "-battleUnits") == "40000")
+                {
+                    battleSectors = 4;
+                    StartBattleDemo();
+                }
                 return;
+            }
 
             recordingDirectory = CommandArgument(args, "-recordFrames") ??
                 System.IO.Path.Combine(System.Environment.CurrentDirectory, "Builds", "BattleScale-frames");
@@ -342,12 +351,13 @@ namespace BattleScale.UnityHost
             if (formationDiagnostics)
             {
                 BattleSimulation.PhaseMetricsEnabled = true;
-                diagnosticInitialPositions = new float2[TeamCount * BattleSquadsPerTeam * BattleUnitsPerSquad];
+                diagnosticInitialPositions = new float2[VisualUnitCapacity];
                 diagnosticFirstArcherAttackTick = new[] { -1, -1 };
                 diagnosticInitialArcherCounts = new int[TeamCount];
                 diagnosticMovedArcherCounts = new int[TeamCount];
                 diagnosticArcherAttacksThisTick = new int[TeamCount];
             }
+            battleSectors = CommandArgument(args, "-battleUnits") == "40000" ? 4 : 1;
             StartBattleDemo();
             Paused = System.Array.IndexOf(args, "-recordPaused") >= 0;
             recording = true;
@@ -375,7 +385,7 @@ namespace BattleScale.UnityHost
         private void ResetBattle(bool battleDemo = false)
         {
             int squadsPerTeam = battleDemo ? BattleSquadsPerTeam : SquadsPerTeam;
-            var squads = battleDemo ? CreateBattleDemoSpawns() : new SquadSpawn[TeamCount * squadsPerTeam];
+            var squads = battleDemo ? CreateBattleDemoSpawns(battleSectors) : new SquadSpawn[TeamCount * squadsPerTeam];
             if (!battleDemo)
             {
                 for (int team = 0; team < TeamCount; team++)
@@ -395,68 +405,77 @@ namespace BattleScale.UnityHost
             selectedSquads.Clear();
             InspectingNeighbors = false;
             map = battleDemo
-                ? CreateBattleMap()
+                ? CreateBattleMap(battleSectors)
                 : new BattlefieldMap(new float2(-55, -38), new float2(55, 38),
                     new BattlefieldWall(new float2(-2, -38), new float2(2, 2)),
                     new BattlefieldWall(new float2(-2, 5), new float2(2, 38)));
             simulation?.Dispose();
             simulation = new BattleSimulation(squads, map);
             if (battleDemo)
-                StartReinforcedBattle();
+                StartReinforcedBattle(battleSectors);
             if (battleDemo && formationDiagnostics)
                 CaptureFormationDiagnosticBaseline();
         }
 
-        internal static BattlefieldMap CreateBattleMap()
+        internal static BattlefieldMap CreateBattleMap(int sectors = 1)
         {
-            var walls = new BattlefieldWall[10];
+            int gates = 4 * sectors;
+            float extent = 65 * sectors;
+            var walls = new BattlefieldWall[2 * (gates + 1)];
             for (int team = 0; team < 2; team++)
             {
                 float x = team == 0 ? -75 : 75;
-                for (int i = 0; i < 5; i++)
+                for (int i = 0; i <= gates; i++)
                 {
-                    float min = i == 0 ? -65 : -45 + (i - 1) * 30 + 1.8f;
-                    float max = i == 4 ? 65 : -45 + i * 30 - 1.8f;
-                    walls[team * 5 + i] = new BattlefieldWall(new float2(x - 2, min), new float2(x + 2, max));
+                    float min = i == 0 ? -extent : GateZ(i - 1, sectors) + 1.8f;
+                    float max = i == gates ? extent : GateZ(i, sectors) - 1.8f;
+                    walls[team * (gates + 1) + i] = new BattlefieldWall(new float2(x - 2, min), new float2(x + 2, max));
                 }
             }
-            return new BattlefieldMap(new float2(-110, -65), new float2(110, 65), walls);
+            return new BattlefieldMap(new float2(-110, -extent), new float2(110, extent), walls);
         }
 
-        private void StartReinforcedBattle()
+        private static float GateZ(int gate, int sectors) =>
+            SectorZ(gate / 4, sectors) + (gate % 4 - 1.5f) * 23f;
+
+        private void StartReinforcedBattle(int sectors = 1)
         {
-            var routes = new ReinforcementLane[8];
+            int gates = 4 * sectors;
+            var routes = new ReinforcementLane[2 * gates];
             for (int team = 0; team < 2; team++)
             {
                 float sign = team == 0 ? -1 : 1;
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < gates; i++)
                 {
+                    int sector = i / 4;
                     int rank = (i + 1) % 4;
-                    int squad = team * BattleSquadsPerTeam + (rank < 2 ? rank : rank + 1) * 2 + 1;
-                    routes[team * 4 + i] = new ReinforcementLane(squad,
-                        new float2(sign * 95, -45 + rank * 30), sign * 78, sign * 72);
+                    int squad = (team * sectors + sector) * BattleSquadsPerTeam + (rank < 2 ? rank : rank + 1) * 2 + 1;
+                    routes[team * gates + i] = new ReinforcementLane(squad,
+                        new float2(sign * 95, GateZ(sector * 4 + rank, sectors)), sign * 78, sign * 72, sign * 28);
                 }
             }
             simulation.ConfigureReinforcements(routes);
             simulation.StartBattle();
         }
 
-        internal static SquadSpawn[] CreateBattleDemoSpawns()
+        internal static SquadSpawn[] CreateBattleDemoSpawns(int sectors = 1)
         {
-            var squads = new SquadSpawn[TeamCount * BattleSquadsPerTeam];
+            var squads = new SquadSpawn[TeamCount * BattleSquadsPerTeam * sectors];
             for (int team = 0; team < TeamCount; team++)
             {
-                for (int rank = 0; rank < BattleSquadsPerTeam / 2; rank++)
+                for (int bandRank = 0; bandRank < sectors * BattleSquadsPerTeam / 2; bandRank++)
                 {
                     for (int column = 0; column < 2; column++)
                     {
+                        int sector = bandRank / 5;
+                        int rank = bandRank % 5;
                         float wing = rank switch { 0 => 54f, 1 => 52f, 2 => 53f, 3 => 53f, _ => 54f };
                         float teamSign = team == 0 ? -1f : 1f;
                         float x = teamSign * (column == 0 ? wing : 25.75f);
-                        float z = (rank - 2) * 23f;
+                        float z = SectorZ(sector, sectors) + (rank - 2) * 23f;
                         UnitKind kind = rank == 2 ? UnitKind.Guardian :
                             column == 0 ? UnitKind.Archer : UnitKind.Infantry;
-                        int index = team * BattleSquadsPerTeam + rank * 2 + column;
+                        int index = (team * sectors + sector) * BattleSquadsPerTeam + rank * 2 + column;
                         squads[index] = new SquadSpawn(team, new float2(x, z), BattleUnitsPerSquad,
                             BattleColumns, 1f, kind);
                     }
@@ -488,7 +507,7 @@ namespace BattleScale.UnityHost
             {
                 var m = frame.StepMetrics;
                 Debug.Log($"Phase tick={frame.Tick} target={m.TargetPreparationMilliseconds:F2} preferred={m.PreferredTargetMilliseconds:F2} choose={m.Avoidance.ChooseWallMilliseconds:F2} closure={m.Avoidance.ConflictClosureMilliseconds:F2} recovery={m.Avoidance.RecoveryMilliseconds:F2} commit={m.PositionCommitMilliseconds:F2} combat={m.CombatResolveMilliseconds:F2} other={m.GridAndRemainingMilliseconds:F2}");
-                Debug.Log($"Reserves tick={frame.Tick} alive={frame.Positions.Length} spawned={simulation.Reinforced} through={simulation.CrossedGate} arrows={frame.ArrowCount} hits={frame.ArrowHits.Length}");
+                Debug.Log($"Reserves tick={frame.Tick} alive={frame.Positions.Length} spawned={simulation.Reinforced} through={simulation.CrossedGate} joined={simulation.JoinedFront} arrows={frame.ArrowCount} hits={frame.ArrowHits.Length}");
             }
 
             Array.Clear(diagnosticMovedArcherCounts, 0, diagnosticMovedArcherCounts.Length);
@@ -541,8 +560,13 @@ namespace BattleScale.UnityHost
         private void StartBattleDemo()
         {
             ResetBattle(battleDemo: true);
-            cameraTarget = new Vector3(0f, 0f, 14f);
-            cameraDistance = BattleCameraDistance;
+            cameraTarget = battleSectors == 4 ? Vector3.zero : new Vector3(0f, 0f, 14f);
+            if (battleSectors == 4)
+            {
+                cameraPitch = 55f;
+                cameraYaw = 90f;
+            }
+            cameraDistance = BattleCameraDistance * (battleSectors == 4 ? 2.9f : 1f);
             ApplyCameraPose();
             Paused = false;
         }
@@ -695,7 +719,8 @@ namespace BattleScale.UnityHost
             simulation = new BattleSimulation(spawns, benchmarkMap);
             if (startsBattle)
             {
-                StartReinforcedBattle();
+                battleSectors = spawns.Length / (TeamCount * BattleSquadsPerTeam);
+                StartReinforcedBattle(battleSectors);
                 cameraTarget = Vector3.zero;
                 if (baselineCamera)
                 {
@@ -709,7 +734,7 @@ namespace BattleScale.UnityHost
                 {
                     cameraYaw = 9f;
                     cameraPitch = 45f;
-                    cameraDistance = BattleCameraDistance;
+                    cameraDistance = BattleCameraDistance * (battleSectors == 4 ? 2.9f : 1f);
                 }
                 ApplyCameraPose();
             }
@@ -1056,11 +1081,15 @@ namespace BattleScale.UnityHost
         internal static Vector3 ClampCameraTarget(Vector3 target) =>
             new Vector3(Mathf.Clamp(target.x, -100f, 100f), 0, Mathf.Clamp(target.z, -100f, 100f));
 
+        private float MaxCameraDistance => battleSectors == 4 ? 650f : 180f;
+
         private void ApplyCameraPose()
         {
-            cameraTarget = ClampCameraTarget(cameraTarget);
+            cameraTarget = battleSectors == 4
+                ? new Vector3(Mathf.Clamp(cameraTarget.x, -100f, 100f), 0, Mathf.Clamp(cameraTarget.z, -250f, 250f))
+                : ClampCameraTarget(cameraTarget);
             cameraPitch = Mathf.Clamp(cameraPitch, cinematicCameraActive ? 5f : 18f, 70f);
-            cameraDistance = Mathf.Clamp(cameraDistance, cinematicCameraActive ? 8f : 32f, 180f);
+            cameraDistance = Mathf.Clamp(cameraDistance, cinematicCameraActive ? 8f : 32f, MaxCameraDistance);
             var rotation = Quaternion.Euler(cameraPitch, cameraYaw, 0);
             viewCamera.transform.rotation = rotation;
             viewCamera.transform.position = cameraTarget - rotation * Vector3.forward * cameraDistance;
@@ -1507,7 +1536,7 @@ namespace BattleScale.UnityHost
             float wheel = mouse.scroll.ReadValue().y;
             if (Mathf.Abs(wheel) > 0.01f && !IsPointerOverUi(pointer))
             {
-                cameraDistance = Mathf.Clamp(cameraDistance * Mathf.Exp(-wheel * 0.0012f), 32f, 180f);
+                cameraDistance = Mathf.Clamp(cameraDistance * Mathf.Exp(-wheel * 0.0012f), 32f, MaxCameraDistance);
                 ApplyCameraPose();
             }
 

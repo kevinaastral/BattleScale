@@ -94,3 +94,9 @@ GPU and related Frame Timing samples are written to a separate `.frame-timings.c
 ```powershell
 BattleScale.exe -force-d3d12 -benchRendered -benchGpuTiming -benchUnits 10000 -benchWarmupSeconds 10 -benchSampleSeconds 60 -benchWidth 1280 -benchHeight 720 -benchVSync 0 -benchTargetFps 60 -benchOutput <fresh-output-directory>
 ```
+
+## 40,000-unit stress run
+
+The sample still defaults to 10,000 units. Launch the Windows Player with `-battleUnits 40000` for four adjacent battle sectors, 20,000 units per side and 16 reinforcement gates per side. Both populations use the same grid, target selection, ORCA and contact checks.
+
+Pass `-benchRendered -benchBattleDemo -benchUnits 40000 -benchPhases` for frame and Tick data. Add `-benchmark-camera-baseline` to use the fixed 180 m reference camera. Omit it for the wide view. The camera only changes rendering coverage. All 40,000 units enter the simulation in both views.

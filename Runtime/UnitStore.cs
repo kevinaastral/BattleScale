@@ -33,6 +33,8 @@ internal sealed class UnitStore : IDisposable
 
 	public int Count { get; private set; }
 
+	public int Capacity => slots.Length;
+
 	public NativeArray<float2>.ReadOnly PreviousPositions => previousPositions.GetSubArray(0, Count).AsReadOnly();
 
 	public NativeArray<float2>.ReadOnly Positions => positions.GetSubArray(0, Count).AsReadOnly();

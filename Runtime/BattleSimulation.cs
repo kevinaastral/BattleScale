@@ -102,6 +102,11 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 	internal bool LastConflictClosureHadManagedFallback => avoidance.LastConflictClosureHadManagedFallback;
 
 	public BattleSimulation(ReadOnlySpan<SquadSpawn> spawns, BattlefieldMap map = null)
+		: this(spawns, GetInitialUnitCapacity(spawns), map)
+	{
+	}
+
+	public BattleSimulation(ReadOnlySpan<SquadSpawn> spawns, int unitCapacity, BattlefieldMap map = null)
 	{
 		if (spawns.IsEmpty)
 		{
@@ -123,6 +128,10 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 				livingUnits[squadSpawn.Team] = livingUnits[squadSpawn.Team] + squadSpawn.MemberCount;
 			}
 		}
+		if (unitCapacity < num)
+		{
+			throw new ArgumentOutOfRangeException(nameof(unitCapacity), "Capacity must fit every initial unit.");
+		}
 		livingUnits.CopyTo(initialStrength, 0);
 		squads = new SquadFrame[spawns.Length];
 		definitions = spawns.ToArray();
@@ -131,9 +140,9 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 		ticksOutOfFormation = new int[spawns.Length];
 		flexibleTravel = new bool[spawns.Length];
 		destinationAssigned = new bool[spawns.Length];
-		combat = new CombatSystem(num, spawns.Length);
+		combat = new CombatSystem(unitCapacity, spawns.Length);
 		Array.Fill(formationReady, value: true);
-		targets = new float2[num];
+		targets = new float2[unitCapacity];
 		approachSquadCenters = new float2[spawns.Length];
 		approachSquadCounts = new int[spawns.Length];
 		approachEnemySquads = new int[spawns.Length];
@@ -144,13 +153,13 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 		{
 			pathfinder = new SquadPathfinder(map);
 		}
-		units = new UnitStore(num);
+		units = new UnitStore(unitCapacity);
 		try
 		{
 			float2 @float = map?.Min ?? new float2(-55f, -38f);
 			float2 float2 = map?.Max ?? new float2(55f, 38f);
-			grid = new UnitSpatialGrid(@float, (int2)math.ceil((float2 - @float) / 2f), 2f, num);
-			avoidance = new UnitAvoidance(num, MaxTravelPerTick, map);
+			grid = new UnitSpatialGrid(@float, (int2)math.ceil((float2 - @float) / 2f), 2f, unitCapacity);
+			avoidance = new UnitAvoidance(unitCapacity, MaxTravelPerTick, map);
 			for (int j = 0; j < spawns.Length; j++)
 			{
 				SquadSpawn squadSpawn2 = spawns[j];
@@ -179,6 +188,19 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 		}
 	}
 
+	private static int GetInitialUnitCapacity(ReadOnlySpan<SquadSpawn> spawns)
+	{
+		int capacity = 0;
+		checked
+		{
+			for (int i = 0; i < spawns.Length; i++)
+			{
+				capacity += spawns[i].MemberCount;
+			}
+		}
+		return capacity;
+	}
+
 	public bool TryQueueMove(int squad, float2 destination)
 	{
 		ThrowIfDisposed();
@@ -189,6 +211,62 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 			return false;
 		}
 		commands.Enqueue((squad, destination));
+		return true;
+	}
+
+	public bool TryRecruit(int squad, int memberCount)
+	{
+		ThrowIfDisposed();
+		if ((uint)squad >= (uint)squads.Length || memberCount <= 0 ||
+			(combat.Outcome != BattleOutcome.NotStarted && combat.Outcome != BattleOutcome.Ongoing) ||
+			passages[squad] != null || memberCount > units.Capacity - units.Count)
+		{
+			return false;
+		}
+
+		SquadSpawn current = definitions[squad];
+		int expandedCount;
+		try
+		{
+			expandedCount = checked(current.MemberCount + memberCount);
+		}
+		catch (OverflowException)
+		{
+			return false;
+		}
+		SquadSpawn expanded = new SquadSpawn(current.Team, current.Center, expandedCount, current.Columns, current.Spacing, current.Kind);
+		float2 center = squads[squad].Center;
+		for (int i = current.MemberCount; i < expandedCount; i++)
+		{
+			float2 position = center + expanded.OffsetAt(i);
+			if (map != null && !map.CanTraverse(center, position))
+			{
+				return false;
+			}
+		}
+
+		definitions[squad] = expanded;
+		NativeArray<FormationSlot>.ReadOnly formations = units.Formations;
+		for (int row = 0; row < formations.Length; row++)
+		{
+			FormationSlot slot = formations[row];
+			if (slot.Squad == squad && slot.Lane == 0 && (uint)slot.Member < (uint)current.MemberCount)
+			{
+				units.SetFormationSlot(row, new FormationSlot(squad, expanded.OffsetAt(slot.Member), slot.Member));
+			}
+		}
+		for (int i = current.MemberCount; i < expandedCount; i++)
+		{
+			float2 offset = expanded.OffsetAt(i);
+			if (!units.TryCreate(center + offset, default, out _, new FormationSlot(squad, offset, i), current.Kind))
+			{
+				throw new InvalidOperationException("Recruitment capacity changed during unit creation.");
+			}
+		}
+		livingUnits[current.Team] += memberCount;
+		formationReady[squad] = false;
+		ticksOutOfFormation[squad] = 0;
+		grid.Rebuild(units.Positions, units.Formations, squads, useBurst: true);
 		return true;
 	}
 
@@ -388,7 +466,7 @@ public sealed class BattleSimulation : IBattleSimulation, IDisposable
 	{
 		ThrowIfDisposed();
 		units.TryGetRow(inspectedUnit, out var row);
-		return new BattleFrame(tick, units, squads, grid, row, passages, pathSearches, passageOwner, combat.Outcome, livingUnits, combat.AttackBuffer, combat.AttackCount, stepMilliseconds, avoidance.CandidatesExamined + combat.CandidatesExamined, stepMetrics);
+		return new BattleFrame(tick, units, squads, grid, row, passages, pathSearches, passageOwner, combat.Outcome, livingUnits, combat.AttackBuffer, combat.AttackCount, combat.KillEventBuffer, combat.KillEventCount, combat.KillCounts, stepMilliseconds, avoidance.CandidatesExamined + combat.CandidatesExamined, stepMetrics);
 	}
 
 	private void ApplyCommands()

@@ -119,6 +119,10 @@ internal sealed class CombatSystem : IDisposable
 
 	private readonly AttackEvent[] attacks;
 
+	private readonly KillEvent[] killEvents;
+
+	private readonly long[] killCounts = new long[2];
+
 	private NativeArray<SquadInput> squadInputs;
 
 	private NativeArray<long> nextSearchTickByRow;
@@ -128,6 +132,8 @@ internal sealed class CombatSystem : IDisposable
 	private NativeArray<PrepareMetrics> prepareMetrics;
 
 	private int attackCount;
+
+	private int killEventCount;
 
 	private bool disposed;
 
@@ -140,6 +146,12 @@ internal sealed class CombatSystem : IDisposable
 	public AttackEvent[] AttackBuffer => attacks;
 
 	public int AttackCount => attackCount;
+
+	public KillEvent[] KillEventBuffer => killEvents;
+
+	public int KillEventCount => killEventCount;
+
+	public long[] KillCounts => killCounts;
 
 	public long CandidatesExamined { get; private set; }
 
@@ -160,6 +172,7 @@ internal sealed class CombatSystem : IDisposable
 			damage = new float[capacity];
 			deaths = new EntityId[capacity];
 			attacks = new AttackEvent[capacity];
+			killEvents = new KillEvent[capacity];
 			squadInputs = new NativeArray<SquadInput>(squadCount, Allocator.Persistent);
 			nextSearchTickByRow = new NativeArray<long>(capacity, Allocator.Persistent);
 			statsByKind = new NativeArray<UnitStats>(3, Allocator.Persistent);
@@ -415,7 +428,7 @@ internal sealed class CombatSystem : IDisposable
 
 	public void Resolve(UnitStore units, SquadFrame[] squads, int[] livingUnits, UnitSpatialGrid grid, long tick)
 	{
-		Array.Clear(damage, 0, units.Count);
+		killEventCount = 0;
 		units.Projectiles.ResolveDue(tick, units, grid, damage);
 		if (Outcome != BattleOutcome.Ongoing)
 		{
@@ -476,9 +489,15 @@ internal sealed class CombatSystem : IDisposable
 			if (units.TryGetRow(entity, out var row2))
 			{
 				int team3 = squads[formations[row2].Squad].Team;
+				UnitKind victimKind = kinds[row2];
+				float2 victimPosition = positions[row2];
 				if (units.TryRemove(entity))
 				{
 					livingUnits[team3]--;
+					int killerTeam = 1 - team3;
+					killCounts[killerTeam]++;
+					long victimId = ((long)entity.Generation << 32) | (uint)entity.Slot;
+					killEvents[killEventCount++] = new KillEvent(killerTeam, team3, victimKind, victimPosition, victimId);
 				}
 			}
 		}

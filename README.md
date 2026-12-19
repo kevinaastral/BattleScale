@@ -43,7 +43,8 @@ public sealed class BattleScaleQuickStart : MonoBehaviour
             new SquadSpawn(1, new float2( 8, 0), 24, 6, 1.2f)
         };
 
-        battle = new BattleSimulation(spawns);
+        // Reserve space for recruits; the default constructor fits initial units only.
+        battle = new BattleSimulation(spawns, unitCapacity: 64);
         battle.TryQueueMove(0, new float2(4, 0));
     }
 
@@ -51,7 +52,17 @@ public sealed class BattleScaleQuickStart : MonoBehaviour
     {
         battle.Step();
         BattleFrame frame = battle.ReadFrame();
-        // Read positions and squad state during this phase.
+        long team0Kills = frame.GetKillCount(0);
+        var killsThisTick = frame.KillEvents;
+    }
+
+    private void PurchaseReinforcements()
+    {
+        // Call after the game layer accepts a purchase. Units join squad 0 immediately.
+        if (battle.TryRecruit(0, 4))
+        {
+            // Deduct the game's currency here.
+        }
     }
 
     private void OnDestroy()
@@ -62,6 +73,8 @@ public sealed class BattleScaleQuickStart : MonoBehaviour
 ```
 
 `BattleSimulation.Step()` advances one fixed 0.05-second tick. `BattleFrame` borrows native storage and is valid only until the next `Step()` or `Dispose()`. See [IBattleSimulation.cs](Runtime/IBattleSimulation.cs) and the [engineering design](Documentation~/engineering-design.md) for the API and ownership rules.
+
+Reserve unit capacity with the `unitCapacity` constructor argument to support purchases. `TryRecruit` adds units to an existing squad using that squad's kind and spacing; it returns `false` when capacity is full, the request is invalid, the battle has ended, or that squad is passing through a narrow route. `BattleFrame.KillEvents` contains kills from the latest tick, while `GetKillCount(team)` returns the cumulative total for that team.
 
 ## Optional battlefield sample
 

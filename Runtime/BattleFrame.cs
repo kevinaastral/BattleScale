@@ -38,9 +38,15 @@ public readonly struct BattleFrame
 
 	private readonly AttackEvent[] attacks;
 
+	private readonly KillEvent[] killEvents;
+
+	private readonly long[] killCounts;
+
 	private readonly int[] livingUnits;
 
 	private readonly int attackCount;
+
+	private readonly int killEventCount;
 
 	private readonly int passageOwner;
 
@@ -62,7 +68,9 @@ public readonly struct BattleFrame
 
 	public ReadOnlySpan<AttackEvent> Attacks => attacks.AsSpan(0, attackCount);
 
-	internal BattleFrame(long tick, UnitStore units, SquadFrame[] squads, UnitSpatialGrid grid, int inspectedUnitRow, SquadPassage[] passages, int pathSearches, int passageOwner, BattleOutcome outcome, int[] livingUnits, AttackEvent[] attacks, int attackCount, double stepMilliseconds, long candidatesExamined, BattleStepMetrics stepMetrics)
+	public ReadOnlySpan<KillEvent> KillEvents => killEvents.AsSpan(0, killEventCount);
+
+	internal BattleFrame(long tick, UnitStore units, SquadFrame[] squads, UnitSpatialGrid grid, int inspectedUnitRow, SquadPassage[] passages, int pathSearches, int passageOwner, BattleOutcome outcome, int[] livingUnits, AttackEvent[] attacks, int attackCount, KillEvent[] killEvents, int killEventCount, long[] killCounts, double stepMilliseconds, long candidatesExamined, BattleStepMetrics stepMetrics)
 	{
 		Tick = tick;
 		projectiles = units.Projectiles;
@@ -78,6 +86,9 @@ public readonly struct BattleFrame
 		this.passages = passages;
 		this.attacks = attacks;
 		this.attackCount = attackCount;
+		this.killEvents = killEvents;
+		this.killEventCount = killEventCount;
+		this.killCounts = killCounts;
 		this.livingUnits = livingUnits;
 		Outcome = outcome;
 		StepMilliseconds = stepMilliseconds;
@@ -107,6 +118,11 @@ public readonly struct BattleFrame
 	public int GetLivingCount(int team)
 	{
 		return livingUnits[team];
+	}
+
+	public long GetKillCount(int team)
+	{
+		return killCounts[team];
 	}
 
 	internal EntityId GetTarget(int row)
